@@ -21,6 +21,6 @@
 #-renamesourcefileattribute SourceFile
 
 # Called from the page by name
--keepclassmembers class com.viri.lanote_app.MainActivity$SystemBars {
+-keepclassmembers class com.viri.notepair.MainActivity$SystemBars {
     @android.webkit.JavascriptInterface <methods>;
 }

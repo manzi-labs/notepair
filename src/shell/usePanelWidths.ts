@@ -3,7 +3,7 @@ import { useSettings } from "@/settings/settings";
 import { sections, totalWidth } from "@/settings/statusLayout";
 import { fitPanels, minPanelWidth, minEditorWidth, type PanelWidths, type Side } from "./panelWidths";
 
-const PANEL_WIDTHS_KEY = "lanote:panelWidths";
+const PANEL_WIDTHS_KEY = "notepair:panelWidths";
 export const PanelContext = createContext<(PanelWidths & { viewport: number }) | null>(null);
 
 function loadWidths(): Partial<PanelWidths> {

@@ -96,7 +96,7 @@ function Sample({ id, dark }: { id: PaletteId; dark: boolean }) {
   return (
     <pre
       aria-hidden
-      className={cn("m-0 px-2 py-1.5 font-mono text-[11px] leading-snug", id === "lanote" && "lanote-colors")}
+      className={cn("m-0 px-2 py-1.5 font-mono text-[11px] leading-snug", id === "notepair" && "notepair-colors")}
       style={
         {
           ...paletteVars(PALETTES[id][dark ? "dark" : "light"]),

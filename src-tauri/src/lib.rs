@@ -1,5 +1,7 @@
 use tauri::Manager;
 
+#[cfg(desktop)]
+mod migrate;
 mod sync;
 mod vault;
 #[cfg(desktop)]
@@ -42,6 +44,9 @@ pub fn run() {
     let builder = builder.manage(watch::Watch::default());
     builder
         .setup(|app| {
+            // Before anything reads the app's data.
+            #[cfg(desktop)]
+            migrate::from_lanote(&app.path().app_data_dir()?)?;
             app.manage(sync::open(app.handle()).map_err(|e| e.to_string())?);
             #[cfg(target_os = "linux")]
             check_spelling(app)?;

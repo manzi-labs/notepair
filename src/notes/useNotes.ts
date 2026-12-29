@@ -661,7 +661,7 @@ export function start(daily?: Daily) {
   if (!native) {
     const tab = previewNote(
       "Preview.md",
-      "# Lanote\n\nBrowser preview • Open the desktop app to use local vaults.",
+      "# Notepair\n\nBrowser preview • Open the desktop app to use local vaults.",
     );
     patch({ tabs: [tab], activeId: tab.id, ready: true });
     return;

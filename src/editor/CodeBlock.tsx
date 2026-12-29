@@ -2,7 +2,7 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightCode } from "@lezer/highlight";
-import { lanoteHighlighter } from "./highlight";
+import { notepairHighlighter } from "./highlight";
 
 export function CodeBlock({
   className,
@@ -37,7 +37,7 @@ function useHighlighted(lang: string | undefined, text: string | null): ReactNod
         highlightCode(
           text,
           tree,
-          lanoteHighlighter,
+          notepairHighlighter,
           (piece, classes) =>
             nodes.push(classes ? <span key={nodes.length} className={classes}>{piece}</span> : piece),
           () => nodes.push("\n"),

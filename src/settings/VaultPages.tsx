@@ -130,7 +130,7 @@ function DailySettings() {
 
 export function VaultsPage() {
   const { vault, registry: r, error } = useNotes();
-  if (preview) return <p>Open the Lanote app to manage local vaults.</p>;
+  if (preview) return <p>Open the Notepair app to manage local vaults.</p>;
   return (
     <>
       {error && (

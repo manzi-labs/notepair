@@ -12,12 +12,12 @@ import { cn } from "@/lib/utils";
 import { useSettings } from "@/settings/settings";
 import { formatKeymap } from "./commands";
 import { type EditorSettings, settingsExtensions } from "./editorSettings";
-import { lanoteSetup } from "./setup";
+import { notepairSetup } from "./setup";
 import { vimExtension } from "./vimMode";
 import type { LiveNote } from "@/sync/liveNote";
 import { anchorSelection, collab } from "./collab";
 import { type CursorInfo, cursorInfo } from "./cursorInfo";
-import { lanoteTheme } from "./theme";
+import { notepairTheme } from "./theme";
 import { type EditMode, modeExtensions } from "./viewMode";
 import { notesChanged, wikilinks } from "./wikilinks";
 import { wikiSyntax } from "@/notes/links";
@@ -98,8 +98,8 @@ export function Editor({
         vimCompartment.of(vimOn ? vimExtension : []),
         Prec.high(keymap.of([...formatKeymap, templateKey])),
         live ? collab(live) : [],
-        lanoteSetup,
-        lanoteTheme,
+        notepairSetup,
+        notepairTheme,
         markdown({ base: markdownLanguage, codeLanguages: languages, extensions: wikiSyntax }),
         wikilinks,
         modeCompartment.of(modeExtensions(editMode, byDevice)),

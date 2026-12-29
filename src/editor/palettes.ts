@@ -76,8 +76,8 @@ const appChrome = {
 };
 
 export const PALETTES = {
-  lanote: {
-    label: "lanote",
+  notepair: {
+    label: "notepair",
     light: { ...appChrome, ...githubLightSyntax },
     dark: { ...appChrome, ...githubDarkSyntax },
   },
@@ -267,7 +267,7 @@ function readable(color: string, backgrounds: string[]) {
 }
 
 export function appVars(id: PaletteId, dark: boolean): Record<string, string> {
-  if (id === "lanote") return {};
+  if (id === "notepair") return {};
   const c: Colors = PALETTES[id][dark ? "dark" : "light"];
   const panel = c.codeBg;
   const hover = mix(panel, c.fg, 0.08);

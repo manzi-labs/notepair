@@ -1,6 +1,6 @@
 import { tagHighlighter, tags as t } from "@lezer/highlight";
 
-export const lanoteHighlighter = tagHighlighter([
+export const notepairHighlighter = tagHighlighter([
   { tag: t.comment, class: "syn-comment" },
   { tag: t.keyword, class: "syn-keyword" },
   { tag: [t.string, t.regexp, t.character, t.special(t.string)], class: "syn-string" },

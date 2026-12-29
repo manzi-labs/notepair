@@ -184,7 +184,7 @@ export function DevicesPage() {
   const { id, name, devices, linked, pairing } = useDevices();
   const { error } = useNotes();
   const [code, setCode] = useState("");
-  if (preview) return <p className="text-sm">Open the Lanote app to pair devices.</p>;
+  if (preview) return <p className="text-sm">Open the Notepair app to pair devices.</p>;
   return (
     <>
       {error && (

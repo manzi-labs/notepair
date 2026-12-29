@@ -211,7 +211,7 @@ const BrowserTree = memo(function BrowserTree({
     if (s.reveal) selected.current?.scrollIntoView({ block: "nearest" });
   }, [pathSelected, s.reveal]);
   if (preview)
-    return <p className="p-4 text-sm text-muted-foreground">Local vaults require the Lanote app.</p>;
+    return <p className="p-4 text-sm text-muted-foreground">Local vaults require the Notepair app.</p>;
   const expandedSet = new Set(expanded);
   const groups = new Map<string, Entry[]>();
   const forced = ancestors((draft?.dir ?? "") + "/_");
@@ -261,7 +261,7 @@ const BrowserTree = memo(function BrowserTree({
                         return;
                       }
                       dragged.current = path;
-                      event.dataTransfer.setData("application/x-lanote-note", path);
+                      event.dataTransfer.setData("application/x-notepair-note", path);
                       event.dataTransfer.effectAllowed = "move";
                     }}
                     onDragEnd={() => {

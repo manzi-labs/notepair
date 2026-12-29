@@ -8,14 +8,16 @@ use uuid::Uuid;
 #[derive(Default)]
 pub struct Watch(Mutex<Option<RecommendedWatcher>>);
 
-/// Reading a file isn't a change, and neither are Lanote's own data and temporary files.
+/// Reading a file isn't a change, and neither are Notepair's own data and temporary files.
 fn relevant(root: &Path, event: &notify::Event) -> bool {
     !event.kind.is_access()
         && event.paths.iter().any(|path| {
             path.strip_prefix(root).is_ok_and(|inside| {
-                !inside
-                    .iter()
-                    .any(|part| part.to_string_lossy().starts_with(".lanote"))
+                !inside.iter().any(|part| {
+                    let part = part.to_string_lossy();
+                    // .lanote is from before the app was renamed.
+                    part.starts_with(".notepair") || part.starts_with(".lanote")
+                })
             })
         })
 }

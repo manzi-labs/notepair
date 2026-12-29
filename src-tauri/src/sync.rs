@@ -21,8 +21,8 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-const SYNC: &[u8] = b"lanote/sync/1";
-const PAIR: &[u8] = b"lanote/pair/1";
+const SYNC: &[u8] = b"notepair/sync/1";
+const PAIR: &[u8] = b"notepair/pair/1";
 const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
 const CONFIRM_TIME: Duration = Duration::from_secs(2 * 60);
@@ -156,7 +156,7 @@ impl Code {
     }
     fn derive(&self, purpose: &str) -> [u8; 32] {
         let mut hash = Sha256::new();
-        hash.update(format!("lanote pairing v1 {purpose} "));
+        hash.update(format!("notepair pairing v1 {purpose} "));
         hash.update(&self.0);
         hash.finalize().into()
     }
@@ -298,7 +298,7 @@ impl Node {
         #[cfg(not(test))]
         false
     }
-    /// Go online. Until a device is paired, Lanote never uses the network.
+    /// Go online. Until a device is paired, Notepair never uses the network.
     async fn online(self: &Arc<Self>) -> Result<&Endpoint> {
         let endpoint = self
             .endpoint

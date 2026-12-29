@@ -17,16 +17,16 @@ import {
 import { defaultKeymap } from "@codemirror/commands";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { autocompletion, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
-import { lanoteHighlighter } from "./highlight";
+import { notepairHighlighter } from "./highlight";
 
 /** `basicSetup` without what settings control. Undo belongs to the Yjs document: see collab.ts. */
-export const lanoteSetup: Extension = [
+export const notepairSetup: Extension = [
   highlightSpecialChars(),
   drawSelection(),
   dropCursor(),
   EditorState.allowMultipleSelections.of(true),
   indentOnInput(),
-  syntaxHighlighting(lanoteHighlighter),
+  syntaxHighlighting(notepairHighlighter),
   bracketMatching(),
   autocompletion(),
   rectangularSelection(),

@@ -9,10 +9,10 @@ import { RemoteVaults } from "@/settings/DevicesPage";
 
 export function Welcome() {
   const { registry, ready } = useNotes();
-  if (!ready) return <p className="m-auto">Opening Lanote…</p>;
+  if (!ready) return <p className="m-auto">Opening Notepair…</p>;
   return (
     <div className="m-auto flex flex-col gap-3 p-6">
-      <h1 className="text-xl font-medium">Welcome to Lanote</h1>
+      <h1 className="text-xl font-medium">Welcome to Notepair</h1>
       <p className="mb-2 text-sm text-muted-foreground">Choose a home for your Markdown notes.</p>
       <Button onClick={() => actions.patch({ dialog: "create" })}>Create new vault</Button>
       {!registry.mobile && (

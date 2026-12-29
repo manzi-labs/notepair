@@ -12,6 +12,10 @@ use tauri::Manager;
 use uuid::Uuid;
 
 type Result<T> = io::Result<T>;
+
+/// What a vault's own folder was called when the app was named Lanote.
+const OLD_METADATA: &str = ".lanote";
+
 fn invalid(message: &str) -> io::Error {
     io::Error::other(message)
 }
@@ -138,7 +142,8 @@ fn leaf(name: &str) -> Result<()> {
     if name.is_empty()
         || name.trim() != name
         || name.ends_with('.')
-        || name.eq_ignore_ascii_case(".lanote")
+        || name.eq_ignore_ascii_case(".notepair")
+        || name.eq_ignore_ascii_case(OLD_METADATA)
         || name
             .chars()
             .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
@@ -194,7 +199,7 @@ fn rename(source: &Path, target: &Path) -> Result<()> {
 // Write a sibling so the final replacement stays on the same filesystem.
 fn replace(path: &Path, bytes: &[u8], previous: Option<&str>) -> Result<()> {
     no_link(path)?;
-    let tmp = path.with_file_name(format!(".lanote-{}.tmp", Uuid::new_v4()));
+    let tmp = path.with_file_name(format!(".notepair-{}.tmp", Uuid::new_v4()));
     let mut file = fs::File::create_new(&tmp)?;
     let result = (|| {
         if let Ok(m) = fs::metadata(path) {
@@ -210,7 +215,7 @@ fn replace(path: &Path, bytes: &[u8], previous: Option<&str>) -> Result<()> {
             && fs::read_to_string(path)? != old
         {
             return Err(invalid(
-                "File changed outside Lanote. Copy your edits, then reload the disk version.",
+                "File changed outside Notepair. Copy your edits, then reload the disk version.",
             ));
         }
         fs::rename(&tmp, path)
@@ -226,9 +231,15 @@ fn make_parents(path: &Path) -> Result<()> {
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     replace(path, &serde_json::to_vec_pretty(value)?, None)
 }
+/// Vaults from when the app was named Lanote are renamed as they're opened.
 fn metadata(root: &Path) -> Result<PathBuf> {
-    let dir = root.join(".lanote");
+    let dir = root.join(".notepair");
     no_link(&dir)?;
+    let old = root.join(OLD_METADATA);
+    if !dir.try_exists()? && old.try_exists()? {
+        no_link(&old)?;
+        fs::rename(&old, &dir)?;
+    }
     let path = dir.join("vault.json");
     no_link(&path)?;
     Ok(path)
@@ -321,7 +332,7 @@ fn state(data: &Path, id: Uuid, key: &str, value: Option<String>) -> Result<Valu
 }
 
 fn files(root: &Path, action: Action) -> Result<Value> {
-    let config = root.join(".lanote/settings.json");
+    let config = root.join(".notepair/settings.json");
     match action {
         Action::Tree => {
             let mut entries = Vec::new();
@@ -380,8 +391,8 @@ fn files(root: &Path, action: Action) -> Result<Value> {
             if path.is_empty() || !source.try_exists()? {
                 return Err(invalid("Choose a note or folder to delete."));
             }
-            let trash = root.join(".lanote/trash");
-            no_link(&root.join(".lanote"))?;
+            let trash = root.join(".notepair/trash");
+            no_link(&root.join(".notepair"))?;
             no_link(&trash)?;
             fs::create_dir_all(&trash)?;
             let time = std::time::SystemTime::now()
@@ -440,10 +451,11 @@ impl Registry {
             .vaults
             .iter()
             .any(|v| path.starts_with(&v.path) || v.path.starts_with(path))
-            || path
-                .ancestors()
-                .skip(1)
-                .any(|p| p.join(".lanote/vault.json").exists())
+            || path.ancestors().skip(1).any(|p| {
+                [".notepair", OLD_METADATA]
+                    .iter()
+                    .any(|dir| p.join(dir).join("vault.json").exists())
+            })
         {
             return Err(invalid("Choose a separate folder outside existing vaults."));
         }
@@ -462,7 +474,7 @@ impl Registry {
                 "A folder with that name already exists. Rename it, or open it as a vault instead.",
             ));
         }
-        fs::create_dir_all(path.join(".lanote"))?;
+        fs::create_dir_all(path.join(".notepair"))?;
         write_json(&metadata(&path)?, &json!({"id":id}))?;
         self.register(path)
     }
@@ -511,7 +523,7 @@ fn run(app: &tauri::AppHandle, selected: Option<&Path>, request: Request) -> Res
         let directory = if cfg!(mobile) {
             data.join("Vaults")
         } else {
-            app.path().document_dir().unwrap_or(data).join("Lanote")
+            app.path().document_dir().unwrap_or(data).join("Notepair")
         };
         Registry {
             directory,
@@ -781,7 +793,13 @@ mod tests {
         };
         place("A/B/One.md").unwrap();
         assert!(place("A/B/One.md").is_err());
-        for bad in ["../x.md", "/x.md", ".lanote/x.md", "A/x.txt"] {
+        for bad in [
+            "../x.md",
+            "/x.md",
+            ".notepair/x.md",
+            ".lanote/x.md",
+            "A/x.txt",
+        ] {
             assert!(place(bad).is_err(), "{bad}");
             assert!(relocate("A/B/One.md", bad).is_err(), "{bad}");
         }
@@ -793,7 +811,10 @@ mod tests {
             files(&root, Action::Trash { path: path.into() }).unwrap();
         }
         assert!(files(&root, Action::Trash { path: "".into() }).is_err());
-        assert_eq!(fs::read_dir(root.join(".lanote/trash")).unwrap().count(), 2);
+        assert_eq!(
+            fs::read_dir(root.join(".notepair/trash")).unwrap().count(),
+            2
+        );
         assert_eq!(
             files(&root, Action::Tree)
                 .unwrap()
@@ -801,6 +822,30 @@ mod tests {
                 .unwrap()
                 .len(),
             1
+        );
+    }
+    #[test]
+    fn vaults_from_before_the_rename_keep_their_identity() {
+        let (tmp, mut r) = setup();
+        let id = Uuid::new_v4();
+        let root = tmp.0.join("Old");
+        fs::create_dir_all(root.join(".lanote/trash")).unwrap();
+        fs::create_dir(root.join("Inside")).unwrap();
+        let vault = json!({"id":id}).to_string();
+        fs::write(root.join(".lanote/vault.json"), &vault).unwrap();
+        assert!(r.register(root.join("Inside")).is_err());
+        r.register(root.clone()).unwrap();
+        assert_eq!(r.last, Some(id));
+        assert!(root.join(".notepair/trash").exists());
+        assert!(!root.join(".lanote").exists());
+        // With both, the new folder wins and the old one is left alone.
+        fs::create_dir(root.join(".lanote")).unwrap();
+        let other = json!({"id":Uuid::new_v4()}).to_string();
+        fs::write(root.join(".lanote/vault.json"), &other).unwrap();
+        r.get(id).unwrap().verify().unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join(".lanote/vault.json")).unwrap(),
+            other
         );
     }
 }

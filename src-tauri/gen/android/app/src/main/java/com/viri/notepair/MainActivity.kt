@@ -1,4 +1,4 @@
-package com.viri.lanote_app
+package com.viri.notepair
 
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable

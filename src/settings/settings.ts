@@ -83,7 +83,7 @@ const DEFAULTS: Settings = {
   markReading: false,
   markStyle: "tint",
   theme: "system",
-  editorPalette: "lanote",
+  editorPalette: "notepair",
   uiFont: "jetbrains",
   uiFontCustom: "",
   uiSize: 16,
@@ -106,7 +106,7 @@ const ALLOWED: Partial<Record<keyof Settings, readonly unknown[]>> = {
 };
 
 const FILE = "settings.json";
-const BROWSER_KEY = "lanote:settings";
+const BROWSER_KEY = "notepair:settings";
 
 let settings: Settings = DEFAULTS;
 let store: Store | null = null;

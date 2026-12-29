@@ -74,7 +74,7 @@ export class VaultEngine {
   /** Notes to check for an edit that should undo a deletion. */
   private readonly touched = new Set<string>();
   readonly history = new History();
-  /** The files here before Lanote first opened the vault aren't news. */
+  /** The files here before Notepair first opened the vault aren't news. */
   private importing = false;
   /** A folder just deleted here. The history has it as one entry, without the notes inside. */
   private removedFolder?: string;
@@ -398,7 +398,7 @@ export class VaultEngine {
     if (fresh.length) for (const id of missing.keys()) texts.set(id, await this.diskText(id));
 
     for (const path of fresh) {
-      // A file that moved outside Lanote keeps its identity if its text still matches.
+      // A file that moved outside Notepair keeps its identity if its text still matches.
       let id: string | undefined;
       const waiting = announced.get(path) ?? [];
       if (missing.size || waiting.length) {

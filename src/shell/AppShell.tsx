@@ -24,8 +24,8 @@ import { TopBar } from "./TopBar";
 import { useIsDesktop } from "./useMediaQuery";
 import { PanelContext, usePanelWidths } from "./usePanelWidths";
 
-const PANELS_KEY = "lanote:panels";
-const SECTIONS_KEY = "lanote:sections";
+const PANELS_KEY = "notepair:panels";
+const SECTIONS_KEY = "notepair:sections";
 
 function useStored<T extends Record<string, boolean>>(key: string, fallback: T) {
   const [value, setValue] = useState<T>(() => {

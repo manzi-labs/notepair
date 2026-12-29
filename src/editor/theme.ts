@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 
-export const lanoteTheme = EditorView.theme({
+export const notepairTheme = EditorView.theme({
   "&": {
     height: "100%",
     fontSize: "var(--editor-font-size, 16px)",
