@@ -78,8 +78,8 @@ const appChrome = {
 export const PALETTES = {
   notepair: {
     label: "notepair",
-    light: { ...appChrome, ...githubLightSyntax },
-    dark: { ...appChrome, ...githubDarkSyntax },
+    light: { ...appChrome, ...githubLightSyntax, heading: "var(--primary)", link: "var(--primary)" },
+    dark: { ...appChrome, ...githubDarkSyntax, heading: "var(--primary)", link: "var(--primary)" },
   },
   gruvbox: {
     label: "Gruvbox",

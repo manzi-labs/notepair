@@ -143,7 +143,7 @@ export class GraphCanvas {
     this.colors = {
       dot: read("--muted-foreground"),
       text: read("--foreground"),
-      accent: read("--syn-heading"),
+      accent: read("--primary"),
       background: read("--background"),
       font: style.fontFamily,
     };

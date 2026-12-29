@@ -84,7 +84,7 @@ export class VaultEngine {
   private sweepTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
   device = { id: "", name: "" };
-  user = { name: "This device", color: "#3b82f6", colorLight: "#3b82f633" };
+  user = { name: "This device", color: "#40826d", colorLight: "#40826d33" };
 
   constructor(vault: string, host: Host) {
     this.vault = vault;

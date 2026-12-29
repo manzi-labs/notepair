@@ -98,7 +98,7 @@ function TransferProgress({ transfer }: { transfer: Transfer }) {
 }
 
 const VIM_COLOURS: Record<VimMode, string> = {
-  NORMAL: "bg-primary text-primary-foreground",
+  NORMAL: "bg-foreground text-background",
   INSERT: "bg-emerald-600 text-white",
   VISUAL: "bg-amber-500 text-black",
   "V-LINE": "bg-amber-500 text-black",
