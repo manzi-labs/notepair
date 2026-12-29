@@ -14,6 +14,8 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val keystoreFile = rootProject.file("keystore.properties")
+
 android {
     compileSdk = 37
     namespace = "com.viri.notepair"
@@ -24,6 +26,15 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    if (keystoreFile.exists()) {
+        val keystore = Properties().apply { keystoreFile.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("password")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("password")
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +50,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                enable = true
             }

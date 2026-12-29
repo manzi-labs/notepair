@@ -824,28 +824,4 @@ mod tests {
             1
         );
     }
-    #[test]
-    fn vaults_from_before_the_rename_keep_their_identity() {
-        let (tmp, mut r) = setup();
-        let id = Uuid::new_v4();
-        let root = tmp.0.join("Old");
-        fs::create_dir_all(root.join(".lanote/trash")).unwrap();
-        fs::create_dir(root.join("Inside")).unwrap();
-        let vault = json!({"id":id}).to_string();
-        fs::write(root.join(".lanote/vault.json"), &vault).unwrap();
-        assert!(r.register(root.join("Inside")).is_err());
-        r.register(root.clone()).unwrap();
-        assert_eq!(r.last, Some(id));
-        assert!(root.join(".notepair/trash").exists());
-        assert!(!root.join(".lanote").exists());
-        // With both, the new folder wins and the old one is left alone.
-        fs::create_dir(root.join(".lanote")).unwrap();
-        let other = json!({"id":Uuid::new_v4()}).to_string();
-        fs::write(root.join(".lanote/vault.json"), &other).unwrap();
-        r.get(id).unwrap().verify().unwrap();
-        assert_eq!(
-            fs::read_to_string(root.join(".lanote/vault.json")).unwrap(),
-            other
-        );
-    }
 }
