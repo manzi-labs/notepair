@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/jetbrains-mono";
+@import "./fonts.css";
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
@@ -51,7 +51,8 @@
 
 /* .lanote-colors: the default palette's preview card, whatever palette is on */
 :root,
-.lanote-colors {
+.lanote-colors,
+.print-note {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -129,12 +130,10 @@
     @apply bg-background text-foreground;
   }
   html {
-    /* --ui-font is set from settings by useApplySettings */
     font-family: var(--ui-font, var(--font-mono));
   }
 }
 
-/* Syntax colours from the editor palette (src/editor/highlight.ts) */
 .syn-comment { color: var(--syn-comment); font-style: italic; }
 .syn-keyword { color: var(--syn-keyword); }
 .syn-string { color: var(--syn-string); }
@@ -155,7 +154,12 @@
 .syn-strikethrough { text-decoration: line-through; }
 .syn-quote { color: var(--editor-muted); }
 
-/* Reading view: prose colours from the editor palette */
+.device-text { background-color: color-mix(in srgb, var(--device) 22%, transparent); }
+[data-device-text="underline"] .device-text { background-color: transparent; border-bottom: 2px solid var(--device); }
+
+.note-link { cursor: pointer; }
+.note-link-missing { opacity: 0.6; }
+
 .reading-view {
   background-color: var(--editor-bg, var(--background));
   color: var(--editor-fg, var(--foreground));
@@ -191,4 +195,28 @@
 }
 .reading-view .prose pre {
   border: 1px solid var(--editor-border);
+}
+
+.print-note {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+@media print {
+  :root {
+    color-scheme: light !important;
+  }
+  body {
+    background: white;
+  }
+  body > :not(.print-note) {
+    display: none !important;
+  }
+  .print-note {
+    position: static;
+    overflow: visible;
+    visibility: visible;
+    background: white;
+  }
 }

@@ -14,8 +14,6 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
-// Widgets: task checkboxes and bullets
-
 class CheckboxWidget extends WidgetType {
   constructor(readonly checked: boolean) {
     super();
@@ -29,8 +27,8 @@ class CheckboxWidget extends WidgetType {
     box.checked = this.checked;
     box.className = "cm-lp-task";
     box.addEventListener("mousedown", (e) => {
-      e.preventDefault(); // don't move the cursor / steal focus
-      const pos = view.posAtDOM(box); // start of "[ ]" right now
+      e.preventDefault();
+      const pos = view.posAtDOM(box);
       view.dispatch({
         changes: {
           from: pos + 1,
@@ -45,7 +43,7 @@ class CheckboxWidget extends WidgetType {
 
 class BulletWidget extends WidgetType {
   eq() {
-    return true; // all bullets look the same
+    return true;
   }
   toDOM() {
     const dot = document.createElement("span");
@@ -55,12 +53,9 @@ class BulletWidget extends WidgetType {
   }
 }
 
-// Decorations
-
 const hide = Decoration.replace({});
 const quoteLine = Decoration.line({ class: "cm-lp-quote" });
 
-/** Line numbers touched by any selection range: their markup stays visible. */
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>();
   for (const r of state.selection.ranges) {
@@ -73,11 +68,9 @@ function activeLines(state: EditorState): Set<number> {
 
 function buildDecorations(view: EditorView): DecorationSet {
   const { state } = view;
-  // Unfocused editor: nothing is "being edited", so hide everything.
   const active = view.hasFocus ? activeLines(state) : new Set<number>();
   const onActiveLine = (pos: number) =>
     active.has(state.doc.lineAt(pos).number);
-  // Include one following space, so "# Title" hides "# " and not just "#".
   const withSpace = (to: number) =>
     state.sliceDoc(to, to + 1) === " " ? to + 1 : to;
 
@@ -88,14 +81,13 @@ function buildDecorations(view: EditorView): DecorationSet {
       from,
       to,
       enter: (node) => {
-        // Styling that applies even on the active line
         if (node.name === "Blockquote") {
           for (let pos = node.from; pos <= node.to;) {
             const line = state.doc.lineAt(pos);
             decos.push(quoteLine.range(line.from));
             pos = line.to + 1;
           }
-          return; // keep walking into the quote's children
+          return;
         }
 
         if (onActiveLine(node.from)) return;
@@ -111,14 +103,19 @@ function buildDecorations(view: EditorView): DecorationSet {
             decos.push(hide.range(node.from, node.to));
             break;
           case "CodeMark":
-            // only `inline code`; fenced ``` blocks keep their fences
             if (parent === "InlineCode")
               decos.push(hide.range(node.from, node.to));
             break;
+          case "WikiLink": {
+            const text = state.sliceDoc(node.from, node.to);
+            const bar = text.indexOf("|");
+            const start = bar < 0 || bar === text.length - 3 ? 2 : bar + 1;
+            decos.push(hide.range(node.from, node.from + start), hide.range(node.to - 2, node.to));
+            break;
+          }
           case "LinkMark":
           case "URL":
           case "LinkTitle":
-            // Show [text](url) as just the text. Leave <autolinks> and images alone.
             if (parent === "Link") decos.push(hide.range(node.from, node.to));
             break;
           case "TaskMarker": {
@@ -134,9 +131,8 @@ function buildDecorations(view: EditorView): DecorationSet {
             break;
           }
           case "ListMark": {
-            const item = node.node.parent; // ListItem
+            const item = node.node.parent;
             if (item?.getChild("Task")) {
-              // Task items show only the checkbox, so hide the "- " too
               decos.push(hide.range(node.from, withSpace(node.to)));
             } else if (item?.parent?.name === "BulletList") {
               decos.push(
@@ -153,7 +149,7 @@ function buildDecorations(view: EditorView): DecorationSet {
     });
   }
 
-  return Decoration.set(decos, true); // true = sort them for me
+  return Decoration.set(decos, true);
 }
 
 const livePreviewPlugin = ViewPlugin.fromClass(
@@ -168,7 +164,7 @@ const livePreviewPlugin = ViewPlugin.fromClass(
         u.viewportChanged ||
         u.selectionSet ||
         u.focusChanged ||
-        syntaxTree(u.startState) !== syntaxTree(u.state) // parser caught up
+        syntaxTree(u.startState) !== syntaxTree(u.state)
       ) {
         this.decorations = buildDecorations(u.view);
       }
@@ -177,9 +173,6 @@ const livePreviewPlugin = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
-// Styling
-
-// Sizes only. Colours come from the palette (see highlight.ts).
 const ownSpecs = [
   { tag: tags.heading1, fontSize: "1.8em", fontWeight: "700" },
   { tag: tags.heading2, fontSize: "1.5em", fontWeight: "700" },

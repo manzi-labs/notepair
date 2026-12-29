@@ -1,7 +1,6 @@
 import * as Y from "yjs";
 import fastDiff from "fast-diff";
 
-/** Y.Text always holds \n line endings, like CodeMirror does. */
 export const toLf = (raw: string) => raw.replace(/\r\n?/g, "\n");
 export const usesCrlf = (raw: string) => raw.includes("\r\n");
 export const toDisk = (text: string, crlf: boolean) => (crlf ? text.replace(/\n/g, "\r\n") : text);
@@ -9,7 +8,6 @@ export const toDisk = (text: string, crlf: boolean) => (crlf ? text.replace(/\n/
 const CONTENT = "content";
 export const contentOf = (doc: Y.Doc) => doc.getText(CONTENT);
 
-/** A throwaway document holding `state`. The caller destroys it. */
 export function docFrom(state: Uint8Array) {
   const doc = new Y.Doc();
   Y.applyUpdate(doc, state);
@@ -66,7 +64,6 @@ export function applyText(text: Y.Text, next: string, origin: unknown) {
   else apply();
 }
 
-/** Does state vector `a` contain insertions that `b` has not seen? */
 export function isNewer(a: Uint8Array, b: Uint8Array) {
   const seen = Y.decodeStateVector(b);
   for (const [client, clock] of Y.decodeStateVector(a)) if (clock > (seen.get(client) ?? 0)) return true;

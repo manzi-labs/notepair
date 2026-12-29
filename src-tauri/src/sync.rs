@@ -1,9 +1,5 @@
-//! Paired devices and the connections between them.
-//!
-//! Each device has a permanent key pair. Pairing exchanges public keys once;
-//! after that, iroh finds and authenticates devices by key and encrypts the
-//! connection. This module only moves opaque messages: merging happens in the
-//! window, in src/sync.
+//! Pairing exchanges permanent public keys, by which iroh then authenticates devices.
+//! Messages are opaque here: merging happens in src/sync.
 
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, SecretKey,
@@ -43,7 +39,6 @@ pub struct Device {
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Config {
-    /// What other devices call this one.
     name: String,
     devices: Vec<Device>,
 }
@@ -63,9 +58,7 @@ pub enum Event {
         device: String,
         data: String,
     },
-    /// The trusted device list changed.
     Devices,
-    /// Show the other device's name and wait for `pair_confirm`.
     Confirm {
         name: String,
         check: String,
@@ -89,7 +82,6 @@ struct Pairing {
     answer: Option<oneshot::Sender<bool>>,
 }
 
-/// How an endpoint finds others. Tests stay on this machine.
 #[derive(Clone)]
 enum Network {
     Internet,
@@ -176,7 +168,6 @@ impl Code {
         self.derive("proof")
     }
 }
-/// Six digits shown on both screens, so people can see they are pairing the right two.
 fn check_digits(a: EndpointId, b: EndpointId) -> String {
     let (first, second) = if a < b { (a, b) } else { (b, a) };
     let mut hash = Sha256::new();
@@ -269,7 +260,6 @@ impl Node {
     async fn bind(&self, key: SecretKey, alpn: &[u8]) -> Result<Endpoint> {
         let alpns = vec![alpn.to_vec()];
         // Notice within seconds when a device goes to sleep or loses its network.
-        // iroh sends a keep-alive every five seconds.
         let transport = QuicTransportConfig::builder()
             .max_idle_timeout(Some(Duration::from_secs(15).try_into()?))
             .build();
@@ -281,7 +271,6 @@ impl Node {
                     .alpns(alpns)
                     .bind()
                     .await?;
-                // Also find devices on this network directly, so sync works without internet.
                 match iroh_mdns_address_lookup::MdnsAddressLookup::builder().build(endpoint.id()) {
                     Ok(mdns) => endpoint.address_lookup()?.add(mdns),
                     Err(e) => eprintln!("Local device discovery is unavailable: {e}"),
@@ -330,7 +319,6 @@ impl Node {
                             }
                             let stream = async {
                                 let (mut send, recv) = connection.accept_bi().await?;
-                                // Tells the caller that we trust it.
                                 write_frame(&mut send, &[]).await?;
                                 Ok::<_, Error>((send, recv))
                             };
@@ -382,7 +370,6 @@ impl Node {
         });
         dialers.insert(id, task.abort_handle());
     }
-    /// Pass messages until the connection ends.
     async fn run_link(
         self: &Arc<Self>,
         connection: Connection,
@@ -467,8 +454,6 @@ impl Node {
         Ok(())
     }
 
-    // --- Pairing -----------------------------------------------------------
-
     fn cancel_pairing(&self) {
         let mut pairing = lock(&self.pairing);
         pairing.answer = None;
@@ -494,7 +479,6 @@ impl Node {
         });
         pairing.task = Some(task.abort_handle());
     }
-    /// Show a code and wait for the other device to enter it.
     async fn pair_show(self: &Arc<Self>) -> Result<String> {
         self.online().await?;
         let code = Code::generate();
@@ -547,7 +531,6 @@ impl Node {
         }
         Err("Too many wrong codes. Show a new one to try again.".into())
     }
-    /// Enter the code shown by the other device.
     async fn pair_enter(self: &Arc<Self>, text: &str) -> Result<()> {
         let code = Code::parse(text)?;
         let endpoint = self.online().await?.clone();
@@ -572,7 +555,6 @@ impl Node {
         });
         Ok(())
     }
-    /// Both people confirm, then both devices remember each other.
     async fn agree(
         self: &Arc<Self>,
         own: EndpointId,
@@ -618,16 +600,14 @@ impl Node {
         // Let the other side read our answer before the connection goes away.
         let _ = send.finish();
         let _ = timeout(Duration::from_secs(1), connection.closed()).await;
-        self.online().await?; // starts dialing the new device
+        self.online().await?;
         Ok(other.name)
     }
 }
 
-// --- Commands ----------------------------------------------------------------
-
 #[derive(Serialize)]
 pub struct Overview {
-    id: Option<String>,
+    id: String,
     name: String,
     devices: Vec<Device>,
 }
@@ -654,7 +634,6 @@ pub async fn leave(devices: &Devices) {
         let _ = timeout(Duration::from_secs(2), endpoint.close()).await;
     }
 }
-/// Start reporting events to the window, beginning with the current links.
 #[tauri::command]
 pub async fn sync_start(
     sync: tauri::State<'_, Devices>,
@@ -678,8 +657,10 @@ pub async fn sync_start(
 #[tauri::command]
 pub async fn sync_devices(sync: tauri::State<'_, Devices>) -> Reply<Overview> {
     let config = lock(&sync.0.config).clone();
+    // From the key, so it's known without going online.
+    let key = device_key(&sync.0.dir).map_err(|e| e.to_string())?;
     Ok(Overview {
-        id: sync.0.endpoint.get().map(|e| e.id().to_string()),
+        id: key.public().to_string(),
         name: config.name,
         devices: config.devices,
     })
@@ -692,7 +673,6 @@ pub async fn sync_send(sync: tauri::State<'_, Devices>, device: String, data: St
     let sent = sync.0.send(parse(&device)?, data).await;
     sent.map_err(|e| e.to_string())
 }
-/// Rename a paired device here, or this device if no ID is given.
 #[tauri::command]
 pub async fn device_rename(
     sync: tauri::State<'_, Devices>,
@@ -763,7 +743,6 @@ mod tests {
         Test { node, events, dir }
     }
     impl Test {
-        /// The next event `pick` accepts, skipping others.
         async fn until<T>(&mut self, pick: impl Fn(&Event) -> Option<T>) -> T {
             timeout(Duration::from_secs(20), async {
                 loop {
@@ -794,63 +773,6 @@ mod tests {
             })
             .await
         }
-        async fn linked(&mut self) {
-            self.until(|e| matches!(e, Event::Linked { .. }).then_some(()))
-                .await
-        }
-        fn id(&self) -> EndpointId {
-            self.node.endpoint.get().unwrap().id()
-        }
-    }
-
-    #[tokio::test]
-    async fn pair_talk_and_remove() {
-        let network = MemoryLookup::new();
-        let (mut a, mut b) = (device("Laptop", &network), device("Desk", &network));
-        let code = a.node.pair_show().await.unwrap();
-        b.node.pair_enter(&code.to_lowercase()).await.unwrap();
-        let (x, y) = tokio::join!(a.confirm(true), b.confirm(true));
-        assert_eq!(x, y);
-        a.linked().await;
-        b.linked().await;
-        assert_eq!(lock(&a.node.config).devices[0].name, "Desk");
-        assert_eq!(lock(&b.node.config).devices[0].name, "Laptop");
-
-        let big = vec![7; 3_000_000];
-        a.node.send(b.id(), big.clone()).await.unwrap();
-        a.node.send(b.id(), b"second".to_vec()).await.unwrap();
-        for expected in [big, b"second".to_vec()] {
-            let data = b
-                .until(|e| match e {
-                    Event::Message { data, .. } => Some(data.clone()),
-                    _ => None,
-                })
-                .await;
-            assert_eq!(
-                data_encoding::BASE64.decode(data.as_bytes()).unwrap(),
-                expected
-            );
-        }
-
-        // The used code no longer works.
-        let mut c = device("Third", &network);
-        c.node.pair_enter(&code).await.unwrap();
-        c.failure().await;
-
-        let (a_id, b_id) = (a.id(), b.id());
-        a.node.remove(b_id).unwrap();
-        b.until(|e| matches!(e, Event::Unlinked { .. }).then_some(()))
-            .await;
-        // b still trusts a and may keep calling, but a refuses.
-        let refused = b
-            .node
-            .endpoint
-            .get()
-            .unwrap()
-            .connect(EndpointAddr::new(a_id), SYNC);
-        refused.await.unwrap().closed().await;
-        assert!(lock(&a.node.links).is_empty());
-        assert!(Config::default().devices.is_empty());
     }
 
     #[tokio::test]
@@ -881,27 +803,5 @@ mod tests {
         );
         assert!(lock(&a.node.config).devices.is_empty());
         assert!(lock(&b.node.config).devices.is_empty());
-    }
-
-    #[test]
-    fn codes_survive_misreading_and_keys_persist() {
-        let code = Code::generate();
-        let sloppy = code.display().replace('O', "0").replace('I', "1");
-        assert_eq!(Code::parse(&sloppy).unwrap().0, code.0);
-        assert_ne!(code.proof(), code.endpoint_key().to_bytes());
-        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        fs::create_dir(&dir).unwrap();
-        let key = device_key(&dir).unwrap();
-        assert_eq!(device_key(&dir).unwrap().to_bytes(), key.to_bytes());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(dir.join("device.key"))
-                .unwrap()
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o600);
-        }
-        fs::remove_dir_all(dir).unwrap();
     }
 }

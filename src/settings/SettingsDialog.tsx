@@ -22,7 +22,6 @@ import { DevicesPage } from "./DevicesPage";
 import { StatusBarPage } from "./StatusBarPage";
 import { type Settings, resetSettings } from "./settings";
 
-// The pages, in order. Add one here and it appears in both layouts.
 const PAGES = [
   {
     id: "general",
@@ -44,6 +43,7 @@ const PAGES = [
       "readableWidth",
       "autoPair",
       "spellcheck",
+      "indent",
       "vim",
     ],
   },
@@ -71,6 +71,10 @@ const PAGES = [
       "editorFontCustom",
       "fontSize",
       "lineHeight",
+      "markLive",
+      "markSource",
+      "markReading",
+      "markStyle",
     ],
   },
   {
@@ -94,7 +98,7 @@ function ResetButton({ keys }: { keys: readonly (keyof Settings)[] }) {
   );
 }
 
-type PageId = (typeof PAGES)[number]["id"];
+export type PageId = (typeof PAGES)[number]["id"];
 
 type SettingsDialogProps = {
   initialPage?: PageId;
@@ -105,10 +109,10 @@ type SettingsDialogProps = {
 export function SettingsDialog({ initialPage, open, onOpenChange }: SettingsDialogProps) {
   const isDesktop = useIsDesktop();
   const [page, setPage] = useState<PageId>(initialPage ?? "general");
-  const [mobileShowsPage, setMobileShowsPage] = useState(!!initialPage); // mobile: list or page?
+  const [mobileShowsPage, setMobileShowsPage] = useState(!!initialPage);
 
   const handleOpenChange = (next: boolean) => {
-    if (!next) setMobileShowsPage(false); // mobile reopens on the list
+    if (!next) setMobileShowsPage(false);
     onOpenChange(next);
   };
 

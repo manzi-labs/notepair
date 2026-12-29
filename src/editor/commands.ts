@@ -6,11 +6,10 @@ import {
 } from "@codemirror/state";
 import type { EditorView, Command, KeyBinding } from "@codemirror/view";
 import { indentMore, indentLess } from "@codemirror/commands";
+import { startCompletion } from "@codemirror/autocomplete";
 import { undo, redo } from "./collab";
 
-// Inline wrapping: **bold**, *italic*, ~~strike~~, ==highlight==, `code`, [[wikilink]]
-
-export const toggleWrap =
+const toggleWrap =
   (open: string, close: string = open): Command =>
   (view) => {
     const { state } = view;
@@ -20,7 +19,6 @@ export const toggleWrap =
     const tr = state.changeByRange((range) => {
       const { from, to } = range;
 
-      // Case A: markers sit just outside the selection, so remove them
       if (
         from >= o &&
         to + c <= state.doc.length &&
@@ -36,7 +34,6 @@ export const toggleWrap =
         };
       }
 
-      // Case B: the selection includes the markers, so remove them
       const text = state.sliceDoc(from, to);
       if (
         text.length >= o + c &&
@@ -49,7 +46,6 @@ export const toggleWrap =
         };
       }
 
-      // Case C: add them (with an empty selection the cursor lands between them)
       return {
         changes: [
           { from, insert: open },
@@ -66,9 +62,6 @@ export const toggleWrap =
     return true;
   };
 
-// Line helpers
-
-/** Every line touched by any selection range, without duplicates. */
 function selectedLines(state: EditorState): Line[] {
   const lines: Line[] = [];
   let lastLine = -1;
@@ -86,7 +79,6 @@ function selectedLines(state: EditorState): Line[] {
   return lines;
 }
 
-// Dispatch per-line changes, keeping cursors after inserted prefixes.
 function dispatchLineChanges(view: EditorView, specs: ChangeSpec[]) {
   const { state } = view;
   const changes = state.changes(specs);
@@ -100,19 +92,16 @@ function dispatchLineChanges(view: EditorView, specs: ChangeSpec[]) {
   view.focus();
 }
 
-// Line prefixes: lists, tasks, quotes
-
-// group 1 = indentation, group 2 = an existing list/task/quote prefix (optional)
 const LINE_PREFIX = /^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+\. |> )?/;
 
-export const toggleLinePrefix =
+const toggleLinePrefix =
   (test: RegExp, make: (i: number) => string): Command =>
   (view) => {
     const lines = selectedLines(view.state);
     const removing = lines.every((l) => test.test(l.text));
 
     const specs = lines.map((line, i) => {
-      const m = LINE_PREFIX.exec(line.text)!; // always matches: everything is optional
+      const m = LINE_PREFIX.exec(line.text)!;
       const indent = m[1];
       const existing = m[2] ?? "";
       const from = line.from + indent.length;
@@ -141,8 +130,7 @@ export const toggleNumbered = toggleLinePrefix(
 );
 export const toggleQuote = toggleLinePrefix(/^\s*> /, () => "> ");
 
-/** Toggle task lines between "- [ ]" and "- [x]" (Ctrl+Enter, like Obsidian). */
-export const toggleTaskDone: Command = (view) => {
+const toggleTaskDone: Command = (view) => {
   const specs: ChangeSpec[] = [];
   for (const line of selectedLines(view.state)) {
     const m = /^(\s*[-*+] \[)([ xX])\]/.exec(line.text);
@@ -150,12 +138,10 @@ export const toggleTaskDone: Command = (view) => {
     const pos = line.from + m[1].length;
     specs.push({ from: pos, to: pos + 1, insert: m[2] === " " ? "x" : " " });
   }
-  if (specs.length === 0) return false; // not on a task: let other keybindings run
+  if (specs.length === 0) return false;
   dispatchLineChanges(view, specs);
   return true;
 };
-
-// Headings
 
 const HEADING = /^(#{1,6}) /;
 
@@ -181,9 +167,7 @@ export const setHeading =
     return true;
   };
 
-// Blocks: code block, horizontal rule, table
-
-export const insertBlock =
+const insertBlock =
   (text: string, cursorOffset: number = text.length): Command =>
   (view) => {
     const { state } = view;
@@ -203,15 +187,12 @@ export const insertBlock =
     return true;
   };
 
-// cursor right after ``` so you can type the language name
 export const insertCodeBlock = insertBlock("```\n\n```", 3);
 export const insertHr = insertBlock("---\n");
 export const insertTable = insertBlock(
   "| Column | Column |\n| ------ | ------ |\n|        |        |\n",
   2,
 );
-
-// Links and images
 
 const linkLike =
   (bang: string): Command =>
@@ -222,11 +203,11 @@ const linkLike =
       const label = selected || (bang ? "alt" : "text");
       const insert = `${bang}[${label}](url)`;
       const labelStart = range.from + bang.length + 1;
-      const urlStart = labelStart + label.length + 2; // skip "]("
+      const urlStart = labelStart + label.length + 2;
       return {
         changes: { from: range.from, to: range.to, insert },
         range: selected
-          ? EditorSelection.range(urlStart, urlStart + 3) // select "url"
+          ? EditorSelection.range(urlStart, urlStart + 3)
           : EditorSelection.range(labelStart, labelStart + label.length),
       };
     });
@@ -240,19 +221,20 @@ const linkLike =
 export const insertLink = linkLike("");
 export const insertImage = linkLike("!");
 
-// The simple ones
-
 export const toggleBold = toggleWrap("**");
 export const toggleItalic = toggleWrap("*");
 export const toggleStrike = toggleWrap("~~");
 export const toggleHighlight = toggleWrap("==");
 export const toggleCode = toggleWrap("`");
-export const toggleWikilink = toggleWrap("[[", "]]");
+const wrapWikilink = toggleWrap("[[", "]]");
+export const toggleWikilink: Command = (view) => {
+  wrapWikilink(view);
+  const { from, empty } = view.state.selection.main;
+  if (empty && view.state.sliceDoc(from - 2, from) === "[[") startCompletion(view);
+  return true;
+};
 
-// Re-export the built-ins so the toolbar only imports from one place
 export { undo, redo, indentMore, indentLess };
-
-// Keyboard shortcuts (Mod = Ctrl on Linux/Windows, Cmd on macOS)
 
 export const formatKeymap: KeyBinding[] = [
   { key: "Mod-b", run: toggleBold },
@@ -261,4 +243,5 @@ export const formatKeymap: KeyBinding[] = [
   { key: "Mod-Shift-e", run: toggleCode },
   { key: "Mod-k", run: insertLink },
   { key: "Mod-Enter", run: toggleTaskDone },
+  { key: "Tab", run: indentMore, shift: indentLess },
 ];

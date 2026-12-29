@@ -1,10 +1,15 @@
 import type { Extension } from "@codemirror/state";
+import { deviceText } from "./deviceText";
 import { livePreview } from "./livePreview";
+import { linkClicks } from "./wikilinks";
 
-/** The two *editing* modes. Reading view is a separate on/off switch. */
 export type EditMode = "source" | "live";
 
-/** The extensions that differ between source mode and live preview. */
-export function modeExtensions(mode: EditMode): Extension {
-  return mode === "live" ? livePreview : [];
+const livePreviewMode: Extension = [livePreview, linkClicks(true)];
+const sourceMode: Extension = linkClicks(false);
+const marked = { live: [livePreviewMode, deviceText], source: [sourceMode, deviceText] };
+
+export function modeExtensions(mode: EditMode, byDevice: boolean): Extension {
+  if (byDevice) return marked[mode];
+  return mode === "live" ? livePreviewMode : sourceMode;
 }

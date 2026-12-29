@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { Popover } from "@base-ui/react/popover";
 import { Button } from "@/components/ui/button";
 import { actions, preview, useNotes } from "@/notes/useNotes";
-import { type Device, type Pairing, deviceActions, useDevices } from "@/sync/devices";
+import { COLORS, defaultColor, type Device, type Pairing, deviceActions, useDevices } from "@/sync/devices";
 import { SettingSection } from "./controls";
+import { setSetting, useSettings } from "./settings";
 
 const field =
   "h-8 min-w-0 flex-1 border bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50";
@@ -26,6 +28,45 @@ function NameField({ device, name, label }: { device: string | null; name: strin
     />
   );
 }
+function ColorField({ device, name }: { device: string; name: string }) {
+  const { deviceColors } = useSettings();
+  const color = deviceColors[device] ?? defaultColor(device);
+  const choose = (next: string) => setSetting("deviceColors", { ...deviceColors, [device]: next });
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        aria-label={`Colour of ${name}`}
+        className="grid size-8 shrink-0 place-items-center border outline-none hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <span className="size-4 rounded-full" style={{ backgroundColor: color }} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner sideOffset={4} align="start" className="z-[80]">
+          <Popover.Popup className="flex items-center gap-1 border bg-popover p-2 shadow-md outline-none">
+            {COLORS.map((c) => (
+              <Popover.Close
+                key={c}
+                aria-label={c}
+                aria-pressed={c === color}
+                onClick={() => choose(c)}
+                className="size-6 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-foreground"
+                style={{ backgroundColor: c }}
+              />
+            ))}
+            <input
+              type="color"
+              aria-label="Custom colour"
+              title="Custom colour"
+              className="ml-1 h-6 w-8 cursor-pointer border bg-background"
+              value={color}
+              onChange={(e) => choose(e.target.value)}
+            />
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 function report(task: Promise<unknown>) {
   void task.catch((error) => actions.patch({ error: String(error) }));
 }
@@ -35,6 +76,7 @@ function DeviceRow({ device, online }: { device: Device; online: boolean }) {
   return (
     <div className="border-b py-3">
       <div className="flex items-center gap-2">
+        <ColorField device={device.id} name={device.name} />
         <NameField device={device.id} name={device.name} label={`Name of ${device.name}`} />
         <span className="w-16 text-xs text-muted-foreground">{online ? "Connected" : "Offline"}</span>
         <Button size="sm" variant="outline" onClick={() => setRemoving(!removing)}>
@@ -139,7 +181,7 @@ function PairingSteps({ pairing }: { pairing: Pairing }) {
 }
 
 export function DevicesPage() {
-  const { name, devices, linked, pairing } = useDevices();
+  const { id, name, devices, linked, pairing } = useDevices();
   const { error } = useNotes();
   const [code, setCode] = useState("");
   if (preview) return <p className="text-sm">Open the Lanote app to pair devices.</p>;
@@ -151,7 +193,8 @@ export function DevicesPage() {
         </p>
       )}
       <SettingSection title="This device">
-        <div className="flex py-3">
+        <div className="flex gap-2 py-3">
+          <ColorField device={id} name={name} />
           <NameField device={null} name={name} label="Name of this device" />
         </div>
       </SettingSection>
@@ -204,7 +247,6 @@ export function DevicesPage() {
   );
 }
 
-/** Vaults on connected devices that this one doesn't have yet. */
 export function RemoteVaults() {
   const { devices, linked, vaults } = useDevices();
   const { registry } = useNotes();

@@ -1,14 +1,11 @@
-import { Fragment, useRef } from "react";
+import { Fragment } from "react";
 import type { EditorView } from "@codemirror/view";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { toolbarGroups, type ToolbarItem } from "./toolbarItems";
 import { HeadingMenu } from "./HeadingMenu";
-
-gsap.registerPlugin(useGSAP);
 
 function ToolbarButton({ item, view }: { item: ToolbarItem; view: EditorView | null }) {
   const ItemIcon = item.icon;
@@ -23,11 +20,11 @@ function ToolbarButton({ item, view }: { item: ToolbarItem; view: EditorView | n
             aria-label={item.title}
             disabled={!view}
             onMouseDown={(e) => {
-              e.preventDefault(); // keep focus + selection in the editor
+              e.preventDefault();
               if (view) item.run(view);
             }}
             onClick={(e) => {
-              if (e.detail === 0 && view) item.run(view); // keyboard activation
+              if (e.detail === 0 && view) item.run(view);
             }}
           />
         }
@@ -46,31 +43,16 @@ type ToolbarProps = {
 };
 
 export function Toolbar({ view, visible, onMenuOpenChange }: ToolbarProps) {
-  const capsuleRef = useRef<HTMLDivElement>(null);
-
-  useGSAP(
-    () => {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      gsap.to(capsuleRef.current, {
-        autoAlpha: visible ? 1 : 0, // opacity + visibility
-        y: visible ? 0 : 12,
-        duration: reduceMotion ? 0 : 0.18,
-        delay: visible || reduceMotion ? 0 : 0.08, // ignore blink-length blurs
-        ease: "power2.out",
-        overwrite: true, // kill a still-running show/hide first
-      });
-    },
-    { dependencies: [visible] },
-  );
-
   return (
-    // Full-width, click-through strip that only centres the capsule
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-4">
       <div
-        ref={capsuleRef}
         role="toolbar"
         aria-label="Formatting"
-        className="pointer-events-auto invisible flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border bg-popover/90 px-2 py-1 opacity-0 shadow-lg backdrop-blur"
+        className={cn(
+          "pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border bg-popover/90 px-2 py-1 shadow-lg backdrop-blur",
+          "transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none",
+          !visible && "invisible translate-y-3 opacity-0 delay-75",
+        )}
       >
         <HeadingMenu view={view} onOpenChange={onMenuOpenChange} />
         {toolbarGroups.map((group, gi) => (

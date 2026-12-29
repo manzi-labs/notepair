@@ -53,7 +53,6 @@ export function usePanelWidths() {
   return { controls, dimensions: { ...widths, viewport } };
 }
 
-// Use expanded panel widths so closing a panel leaves the footer in place.
 export function useStatusColumns() {
   const { matchSidePanels, statusBarLayout } = useSettings();
   const panels = useContext(PanelContext);

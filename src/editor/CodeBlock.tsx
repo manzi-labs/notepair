@@ -4,14 +4,10 @@ import { languages } from "@codemirror/language-data";
 import { highlightCode } from "@lezer/highlight";
 import { lanoteHighlighter } from "./highlight";
 
-/**
- * `code` for react-markdown. Fenced blocks with a known language (```ts) are
- * highlighted with the editor's parsers; everything else stays plain.
- */
 export function CodeBlock({
   className,
   children,
-  node: _node, // react-markdown's syntax tree node, not a DOM attribute
+  node: _node,
   ...rest
 }: ComponentProps<"code"> & { node?: unknown }) {
   const lang = /language-([\w+#-]+)/.exec(className ?? "")?.[1];
@@ -31,9 +27,8 @@ function useHighlighted(lang: string | undefined, text: string | null): ReactNod
   useEffect(() => {
     if (!lang || text === null) return;
     const desc = LanguageDescription.matchLanguageName(languages, lang, true);
-    if (!desc) return; // unknown language: stays plain
+    if (!desc) return;
     let cancelled = false;
-    // Languages load on demand, as in the editor. Plain text until then.
     (desc.support ? Promise.resolve(desc.support) : desc.load())
       .then((support) => {
         if (cancelled) return;
@@ -55,6 +50,5 @@ function useHighlighted(lang: string | undefined, text: string | null): ReactNod
     };
   }, [key, lang, text]);
 
-  // A result for older code doesn't count
   return result?.key === key ? result.nodes : null;
 }

@@ -3,7 +3,6 @@ import { Switch } from "@base-ui/react/switch";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 
-/** One setting: label and description on the left, its control on the right. */
 export function SettingRow({
   label,
   description,
@@ -11,7 +10,6 @@ export function SettingRow({
 }: {
   label: string;
   description?: string;
-  /** Gets the label's id, for the control's aria-labelledby. */
   children: (labelId: string) => ReactNode;
 }) {
   const labelId = useId();
@@ -52,7 +50,6 @@ export function SettingSwitch({
   );
 }
 
-/** A row of buttons where exactly one is selected (a "segmented control"). */
 export function Segmented<T extends string>({
   value,
   onValueChange,
@@ -67,7 +64,6 @@ export function Segmented<T extends string>({
   return (
     <ToggleGroup
       value={[value]}
-      // A toggle group allows "nothing selected"; a setting always has a value.
       onValueChange={(values) => values.length > 0 && onValueChange(values[0] as T)}
       aria-labelledby={labelledBy}
       className="flex border"
@@ -85,7 +81,6 @@ export function Segmented<T extends string>({
   );
 }
 
-/** A heading that groups rows on a long page. */
 export function SettingSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-4">
@@ -95,27 +90,26 @@ export function SettingSection({ title, children }: { title: string; children: R
   );
 }
 
-/**
- * A drop-down. A native <select>: accessible, keyboard-friendly and with the
- * platform's own picker on phones, for free.
- */
 export function SettingSelect<T extends string>({
   value,
   onValueChange,
   options,
   labelledBy,
+  disabled,
 }: {
   value: T;
   onValueChange: (value: T) => void;
   options: { value: T; label: string }[];
   labelledBy: string;
+  disabled?: boolean;
 }) {
   return (
     <select
       value={value}
+      disabled={disabled}
       onChange={(e) => onValueChange(e.target.value as T)}
       aria-labelledby={labelledBy}
-      className="h-7 border bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+      className="h-7 border bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:opacity-40"
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>

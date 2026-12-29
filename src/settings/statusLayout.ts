@@ -38,7 +38,6 @@ export function groupWidgets(ids: Widget[], floats: WidgetFloats) {
 
 export type StatusBarLayout = Record<Section, { width: number; widgets: Widget[] }>;
 
-// Store widths in whole units so three equal columns add up exactly.
 export const equalWidth = 1000;
 export const totalWidth = equalWidth * sections.length;
 export const minWidth = totalWidth / 10;
@@ -60,7 +59,6 @@ export function resetWidths(layout: StatusBarLayout) {
   return next;
 }
 
-// A divider affects its two neighbours. Typing a width or resetting it resizes all three.
 export function resizeColumn(layout: StatusBarLayout, key: Section, requested: number, neighbour?: Section) {
   const [other, last] = sections.filter((section) => section !== key);
   const width = Math.max(minWidth, Math.min(maxWidth, Math.round(requested)));
@@ -159,7 +157,6 @@ export function readSegments(value: unknown): Segment[] {
   return [...result, ...remaining.values()];
 }
 
-// Moving the centre keeps its width fixed and transfers space between the outside columns.
 export function dragSection(layout: StatusBarLayout, section: Section, delta: number) {
   if (section === "center") return resizeColumn(layout, "left", layout.left.width + delta, "right");
   return resizeColumn(layout, section, layout[section].width + (section === "left" ? delta : -delta));

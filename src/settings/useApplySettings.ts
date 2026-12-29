@@ -1,30 +1,33 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useMediaQuery } from "@/shell/useMediaQuery";
 import { appVars, PALETTES, paletteVars } from "@/editor/palettes";
-import { fontStack } from "./fonts";
+import { useDevices } from "@/sync/devices";
+import { fontStack, loadFont } from "./fonts";
 import { useSettings } from "./settings";
 import { colorSystemBars } from "./systemBars";
 
-/** Whether the app is dark right now: the theme setting, or the OS for "system". */
 export function useIsDark() {
   const { theme } = useSettings();
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   return theme === "dark" || (theme === "system" && systemDark);
 }
 
-/** Applies the settings that are pure CSS to <html>. Call once, in AppShell. */
 export function useApplySettings() {
   const s = useSettings();
   const dark = useIsDark();
   const uiFont = fontStack(s.uiFont, s.uiFontCustom);
   const editorFont = fontStack(s.editorFont, s.editorFontCustom);
 
+  useEffect(() => {
+    loadFont(s.uiFont);
+    loadFont(s.editorFont);
+  }, [s.uiFont, s.editorFont]);
+
   // Layout effect: runs before the browser paints, so no flash of the wrong theme.
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", dark);
-    root.style.colorScheme = dark ? "dark" : "light"; // native scrollbars, inputs
-    // Tailwind sizes are in rem, so the root font size scales the whole interface
+    root.style.colorScheme = dark ? "dark" : "light";
     root.style.fontSize = `${s.uiSize}px`;
     root.style.setProperty("--ui-font", uiFont);
     root.style.setProperty("--editor-font", editorFont);
@@ -33,7 +36,15 @@ export function useApplySettings() {
     root.style.setProperty("--editor-max-width", s.readableWidth ? "800px" : "none");
   }, [dark, uiFont, editorFont, s.uiSize, s.fontSize, s.lineHeight, s.readableWidth]);
 
-  // The palette, in the light or dark variant
+  const { id, devices } = useDevices();
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.deviceText = s.markStyle;
+    const chosen = [id, ...devices.map((d) => d.id)].filter((device) => s.deviceColors[device]);
+    for (const device of chosen) root.style.setProperty(`--device-${device}`, s.deviceColors[device]);
+    return () => chosen.forEach((device) => root.style.removeProperty(`--device-${device}`));
+  }, [id, devices, s.deviceColors, s.markStyle]);
+
   useLayoutEffect(() => {
     const { style } = document.documentElement;
     const colors = PALETTES[s.editorPalette][dark ? "dark" : "light"];

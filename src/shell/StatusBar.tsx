@@ -33,7 +33,7 @@ function dotColour(devices: DeviceStatus[], error: string | null) {
   return devices.some((d) => d.state === "synced") ? "bg-emerald-500" : "bg-muted-foreground";
 }
 
-function DevicesStatus({ devices, error }: Pick<SyncStatus, "devices" | "error">) {
+function DevicesStatus({ devices, error, onOpen }: Pick<SyncStatus, "devices" | "error"> & { onOpen: () => void }) {
   const summary = error ? "Sync error" : deviceSummary(devices);
   const { total, online } = countDevices(devices);
   const details = error
@@ -47,6 +47,7 @@ function DevicesStatus({ devices, error }: Pick<SyncStatus, "devices" | "error">
         render={
           <button
             type="button"
+            onClick={onOpen}
             aria-label={[summary, ...details].join(". ")}
             className="flex h-full min-w-0 items-center gap-1.5 px-2 tabular-nums hover:bg-muted"
           />
@@ -77,7 +78,7 @@ function TransferProgress({ transfer }: { transfer: Transfer }) {
   const DirIcon = transfer.direction === "upload" ? ArrowUpIcon : ArrowDownIcon;
   return (
     <Progress.Root
-      value={known ? transfer.done : null} // null = indeterminate
+      value={known ? transfer.done : null}
       max={known ? transfer.total : 100}
       getAriaValueText={() => (known ? `${verb} ${transfer.done} of ${transfer.total}` : `${verb}…`)}
       className="flex items-center gap-1 px-1"
@@ -176,15 +177,16 @@ function VimLine({
   );
 }
 
-type EditorStatus = { cursor: CursorInfo | null; note: Note | null | undefined };
-type BarProps = EditorStatus & SyncStatus & { mode: VimMode | null; preview?: boolean };
+type StatusBarProps = { cursor: CursorInfo | null; note: Note | null | undefined; onOpenDevices: () => void };
 
-function Bar({ cursor, note, devices, error, transfer, mode, preview }: BarProps) {
+export function StatusBar({ cursor, note, onOpenDevices }: StatusBarProps) {
+  const { devices, error, transfer } = useSyncStatus();
+  const mode = useVimMode();
   const { vimStatusLineSegments, widgetFloats } = useSettings();
   const { layout: statusBarLayout, tracks } = useStatusColumns();
   const selection = cursor && selectionText(cursor);
   const content: Record<Widget, ReactNode> = {
-    connection: <DevicesStatus devices={devices} error={error} />,
+    connection: <DevicesStatus devices={devices} error={error} onOpen={onOpenDevices} />,
     transfer: transfer && <TransferProgress transfer={transfer} />,
     vimMode: mode && cursor && <VimModeBadge mode={mode} />,
     vimLine: mode && cursor && note && vimStatusLineSegments.some((s) => s.enabled) && (
@@ -202,12 +204,9 @@ function Bar({ cursor, note, devices, error, transfer, mode, preview }: BarProps
     ),
   };
   return (
-    <div
-      style={{ gridTemplateColumns: !preview && tracks ? tracks : columnTracks(statusBarLayout) }}
-      className={cn(
-        "grid h-6 min-h-[20px] bg-sidebar text-[11px] leading-none whitespace-nowrap text-muted-foreground",
-        preview && "divide-x border",
-      )}
+    <footer
+      style={{ gridTemplateColumns: tracks ?? columnTracks(statusBarLayout) }}
+      className="box-content grid h-6 min-h-[20px] shrink-0 border-t bg-sidebar text-[11px] leading-none whitespace-nowrap text-muted-foreground"
     >
       {sections.map((section) => {
         const { widgets } = statusBarLayout[section];
@@ -259,37 +258,6 @@ function Bar({ cursor, note, devices, error, transfer, mode, preview }: BarProps
           </div>
         );
       })}
-    </div>
-  );
-}
-
-export function StatusBarPreview() {
-  return (
-    <div className="overflow-x-auto" aria-label="Status bar preview">
-      <div className="md:[zoom:0.8]">
-        <Bar
-          preview
-          mode="NORMAL"
-          note={{ id: "preview", path:"Ideas.md",saved:"", title: "Ideas", doc: "# Ideas\nDraft text\n\nMore\nLines" }}
-          cursor={{ line: 2, col: 4, totalLines: 5, selections: 1, selectedChars: 5, selectedLines: 1 }}
-          devices={[
-            { name: "Laptop", state: "synced" },
-            { name: "Phone", state: "offline" },
-          ]}
-          error={null}
-          transfer={{ direction: "upload", done: 2, total: 3 }}
-        />
-      </div>
-    </div>
-  );
-}
-
-export function StatusBar({ cursor, note }: EditorStatus) {
-  const sync = useSyncStatus();
-  const mode = useVimMode();
-  return (
-    <footer className="shrink-0 border-t">
-      <Bar cursor={cursor} note={note} mode={mode} {...sync} />
     </footer>
   );
 }

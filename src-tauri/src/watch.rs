@@ -1,5 +1,3 @@
-//! Tells the window when files in the open vault change outside Lanote.
-
 use crate::vault;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{path::Path, sync::Mutex, time::Duration};
@@ -22,7 +20,6 @@ fn relevant(root: &Path, event: &notify::Event) -> bool {
         })
 }
 
-/// Watch one vault, or none. Replaces the previous watcher.
 #[tauri::command]
 pub async fn watch(
     app: AppHandle,
@@ -45,7 +42,6 @@ pub async fn watch(
             watcher
                 .watch(&root, RecursiveMode::Recursive)
                 .map_err(|e| e.to_string())?;
-            // Ends when the watcher, and with it the sender, is dropped.
             tokio::spawn(async move {
                 while rx.recv().await.is_some() {
                     tokio::time::sleep(Duration::from_millis(250)).await;

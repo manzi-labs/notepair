@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, type KeyboardEvent, type PointerEvent } from "react";
 import { ArrowUpIcon, ArrowDownIcon, DotsSixVerticalIcon, GearSixIcon, XIcon } from "@phosphor-icons/react";
-import { StatusBarPreview } from "@/shell/StatusBar";
 import { useStatusColumns } from "@/shell/usePanelWidths";
 import { SettingSwitch } from "./controls";
 import { useSettings, setSetting } from "./settings";
@@ -97,7 +96,6 @@ function SegmentEditor() {
 
 type Drop = { section: Section; index: number };
 
-// The handle captures the pointer, so find the row under it by position.
 function destination(e: PointerEvent): Drop | null {
   const group = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-zone]");
   if (!group) return null;
@@ -120,7 +118,7 @@ type WidthDrag = {
   layout: StatusBarLayout;
 };
 
-function WidthBar({ expanded }: { expanded: boolean }) {
+function WidthBar() {
   const { statusBarLayout: layout } = useSettings();
   const [drag, setDrag] = useState<WidthDrag | null>(null);
   function controls(key: Section, handle: boolean) {
@@ -153,22 +151,18 @@ function WidthBar({ expanded }: { expanded: boolean }) {
     };
   }
   return (
-    <div className="relative grid" style={expanded ? { gridTemplateColumns: columnTracks(layout) } : undefined}>
-      {expanded ? (
-        SECTION_OPTIONS.map(({ label, value }) => (
-          <div
-            key={value}
-            {...controls(value, false)}
-            title={label + " " + percent(layout[value].width)}
-            className={`@container flex h-12 min-w-0 cursor-grab touch-none items-center justify-center overflow-hidden select-none active:cursor-grabbing ${value === "center" ? "bg-primary/15" : "bg-muted"}`}
-          >
-            <span className="hidden @min-[5rem]:inline">{label}</span>
-            <span className="@min-[5rem]:hidden">{label[0]}</span>
-          </div>
-        ))
-      ) : (
-        <StatusBarPreview />
-      )}
+    <div className="relative grid" style={{ gridTemplateColumns: columnTracks(layout) }}>
+      {SECTION_OPTIONS.map(({ label, value }) => (
+        <div
+          key={value}
+          {...controls(value, false)}
+          title={label + " " + percent(layout[value].width)}
+          className={`@container flex h-12 min-w-0 cursor-grab touch-none items-center justify-center overflow-hidden select-none active:cursor-grabbing ${value === "center" ? "bg-primary/15" : "bg-muted"}`}
+        >
+          <span className="hidden @min-[5rem]:inline">{label}</span>
+          <span className="@min-[5rem]:hidden">{label[0]}</span>
+        </div>
+      ))}
       {(["left", "center"] as const).map((key) => {
         const next = key === "left" ? "center" : "right";
         const offset = key === "left" ? layout.left.width : totalWidth - layout.right.width;
@@ -211,7 +205,7 @@ function WidthEditor({ selected, close }: { selected: Section; close: () => void
           Done
         </button>
       </div>
-      <WidthBar expanded />
+      <WidthBar />
       <div className="mt-3 grid grid-cols-3 gap-2">
         {SECTION_OPTIONS.map(({ value, label }) => (
           <label key={value} className="min-w-0">
@@ -257,12 +251,12 @@ function WidthEditor({ selected, close }: { selected: Section; close: () => void
   );
 }
 
-function ColumnPreview({ selected, close }: { selected: Section | null; close: () => void }) {
+function ColumnWidths({ selected, close }: { selected: Section | null; close: () => void }) {
   const { layout, linked } = useStatusColumns();
   const { matchSidePanels } = useSettings();
 
   return (
-    <div className="sticky top-0 z-10 border-b bg-background pb-3">
+    <div className="border-b pb-3">
       <div className="mb-2 flex items-center justify-between">
         <span className="flex items-center gap-2">
           <SettingSwitch
@@ -284,14 +278,13 @@ function ColumnPreview({ selected, close }: { selected: Section | null; close: (
           </button>
         )}
       </div>
-      {linked || selected ? <StatusBarPreview /> : <WidthBar expanded={false} />}
       {!linked && selected ? (
         <WidthEditor selected={selected} close={close} />
       ) : (
         <p className="mt-3 text-muted-foreground">
           {linked
-            ? "Resize Files or Outline to adjust the columns. Collapsing a panel keeps its width."
-            : "Select a percentage to edit all three widths, or drag a preview divider."}
+            ? "Resize Files or Details to adjust the columns. Collapsing a panel keeps its width."
+            : "Select a percentage below to resize the sections."}
         </p>
       )}
     </div>
@@ -323,7 +316,7 @@ export function StatusBarPage() {
   }
   return (
     <div className="text-xs">
-      <ColumnPreview
+      <ColumnWidths
         selected={selected}
         close={() => {
           if (selected) triggers.current[selected]?.focus();
@@ -386,7 +379,7 @@ export function StatusBarPage() {
                       const scroller = e.currentTarget.closest(".overflow-y-auto");
                       if (scroller) {
                         const bounds = scroller.getBoundingClientRect();
-                        if (e.clientY < bounds.top + 85) scroller.scrollBy(0, -12);
+                        if (e.clientY < bounds.top + 35) scroller.scrollBy(0, -12);
                         if (e.clientY > bounds.bottom - 35) scroller.scrollBy(0, 12);
                       }
                       setDrop(destination(e));

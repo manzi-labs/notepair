@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import { ViewPlugin } from "@codemirror/view";
 import { getCM, vim } from "@replit/codemirror-vim";
 
-/** What the status bar shows. null = Vim is off. */
 export type VimMode = "NORMAL" | "INSERT" | "VISUAL" | "V-LINE" | "V-BLOCK" | "REPLACE";
 
 let mode: VimMode | null = null;
@@ -37,14 +36,11 @@ function label(e: { mode: string; subMode?: string }): VimMode {
   }
 }
 
-/**
- * Listens to the Vim plugin's mode changes. Must come *after* vim() in the
- * extensions, so the Vim plugin (and its CodeMirror 5 adapter) exists first.
- */
+/** Must come after vim() in the extensions, so the Vim plugin exists first. */
 const vimModeReporter = ViewPlugin.define((view) => {
   const cm = getCM(view);
   const onChange = (e: { mode: string; subMode?: string }) => setVimMode(label(e));
-  setVimMode("NORMAL"); // Vim always starts in normal mode
+  setVimMode("NORMAL");
   cm?.on("vim-mode-change", onChange);
   return {
     destroy() {

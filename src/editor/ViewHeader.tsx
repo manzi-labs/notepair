@@ -1,12 +1,14 @@
-import { actions, preview, useNotes } from "@/notes/useNotes";
+import { actions, preview, useNotes, visitedNote } from "@/notes/useNotes";
 import { Fragment, type ReactNode } from "react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BookOpenIcon,
+  CalendarBlankIcon,
+  ClockCounterClockwiseIcon,
   DotsThreeVerticalIcon,
   GearSixIcon,
-  ListBulletsIcon,
+  GraphIcon,
   ListIcon,
   PencilSimpleIcon,
   SidebarSimpleIcon,
@@ -18,6 +20,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -29,22 +34,51 @@ type ViewState = {
   reading: boolean;
   onEditModeChange: (mode: EditMode) => void;
   onToggleReading: () => void;
+  onOpenSection: (section: "outline" | "backlinks") => void;
+  onFind: (replace: boolean) => void;
+  onPrint: () => void;
 };
 
-/** What the mobile header opens, since there's no top bar there. */
 export type MobileNav = {
   onOpenFiles: () => void;
-  onOpenOutline: () => void;
+  onOpenGraph: () => void;
+  onOpenHistory: () => void;
+  onOpenToday: () => void;
   onOpenSettings: () => void;
 };
 
-/** Menu items that do something so far. The rest are placeholders. */
-const itemActions: Record<string, () => void> = {
+const itemActions: Record<string, (path: string) => void> = {
+  bookmark: actions.toggleBookmark,
   rename: actions.renameActive,
+  move: () => actions.patch({ dialog: "move" }),
+  merge: () => actions.patch({ dialog: "merge" }),
+  history: actions.noteHistory,
+  template: () => actions.patch({ dialog: "template" }),
   "copy-path": () => actions.copyPath(),
+  delete: (path) => actions.patch({ confirm: { kind: "remove", path } }),
 };
 
-function ViewMenuEntry({ item, editMode, reading, onEditModeChange, onToggleReading }: ViewState & { item: ViewMenuItem }) {
+function ViewMenuEntry({ item, ...state }: ViewState & { item: ViewMenuItem }) {
+  const { editMode, reading, onEditModeChange, onToggleReading, onOpenSection, onFind, onPrint } = state;
+  const { active, settings } = useNotes();
+
+  if (item.items) {
+    const ItemIcon = item.icon;
+    return (
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <ItemIcon />
+          {item.label}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          {item.items.map((sub) => (
+            <ViewMenuEntry key={sub.id} item={sub} {...state} />
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    );
+  }
+
   if (item.kind === "source-mode") {
     const ItemIcon = item.icon;
     return (
@@ -69,11 +103,33 @@ function ViewMenuEntry({ item, editMode, reading, onEditModeChange, onToggleRead
   }
 
   const ItemIcon = item.icon;
-  const click = itemActions[item.id];
+  const { kind } = item;
+  const viewActions: Record<string, () => void> = {
+    pin: () => actions.togglePin(),
+    find: () => onFind(false),
+    replace: () => onFind(true),
+    "export-pdf": onPrint,
+  };
+  const click =
+    kind === "graph"
+      ? actions.toggleGraph
+      : kind === "outline" || kind === "backlinks"
+        ? () => onOpenSection(kind)
+        : viewActions[item.id];
+  const label =
+    item.id === "pin" && active?.pinned
+      ? "Unpin"
+      : item.id === "bookmark" && active && settings.bookmarks.includes(active.path)
+        ? "Remove bookmark"
+        : item.label;
   return (
-    <DropdownMenuItem disabled={!click || preview} onClick={click} variant={item.destructive ? "destructive" : "default"}>
+    <DropdownMenuItem
+      disabled={(!click && preview) || (item.id === "template" && reading)}
+      onClick={click ?? (() => active && itemActions[item.id](active.path))}
+      variant={item.destructive ? "destructive" : "default"}
+    >
       <ItemIcon />
-      {item.label}
+      {label}
     </DropdownMenuItem>
   );
 }
@@ -90,10 +146,7 @@ function ViewMenuGroups({ groups, ...state }: ViewState & { groups: ViewMenuItem
 }
 
 const desktopGroups = viewMenuGroups.map((group) => group.filter((item) => !item.mobileOnly));
-// Mobile leaves the placeholders out
-const mobileGroups = viewMenuGroups
-  .map((group) => group.filter((item) => item.kind || itemActions[item.id]))
-  .filter((group) => group.length > 0);
+const mobileGroups = viewMenuGroups.map((group) => group.filter((item) => !item.desktopOnly));
 
 function ViewMenu(state: ViewState) {
   return (
@@ -118,7 +171,6 @@ function SaveButton() {
   );
 }
 
-/** Mobile: the only bar. One menu holds the note's options and the app's. */
 export function MobileHeader({ title, nav, children }: { title?: string; nav: MobileNav; children?: ReactNode }) {
   return (
     <header className="flex h-11 shrink-0 items-center gap-1 border-b px-1">
@@ -133,9 +185,19 @@ export function MobileHeader({ title, nav, children }: { title?: string; nav: Mo
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           {children}
-          <DropdownMenuItem onClick={nav.onOpenOutline}>
-            <ListBulletsIcon />
-            Outline
+          {!preview && (
+            <DropdownMenuItem onClick={nav.onOpenToday}>
+              <CalendarBlankIcon />
+              Today's note
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={nav.onOpenGraph}>
+            <GraphIcon />
+            Graph view
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={nav.onOpenHistory}>
+            <ClockCounterClockwiseIcon />
+            Vault history
           </DropdownMenuItem>
           <DropdownMenuItem onClick={nav.onOpenSettings}>
             <GearSixIcon />
@@ -147,7 +209,6 @@ export function MobileHeader({ title, nav, children }: { title?: string; nav: Mo
   );
 }
 
-/** The note's part of the mobile menu. */
 export function MobileViewItems(state: ViewState) {
   return (
     <>
@@ -158,6 +219,7 @@ export function MobileViewItems(state: ViewState) {
 }
 
 export function ViewHeader({ title, ...state }: ViewState & { title: string }) {
+  useNotes();
   const ToggleIcon = state.reading ? PencilSimpleIcon : BookOpenIcon;
   const toggleLabel = state.reading
     ? "Switch to editing view (Ctrl+E)"
@@ -165,11 +227,10 @@ export function ViewHeader({ title, ...state }: ViewState & { title: string }) {
 
   return (
     <header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
-      {/* Left: back/forward (placeholders) */}
-      <Button variant="ghost" size="icon-sm" disabled aria-label="Navigate back">
+      <Button variant="ghost" size="icon-sm" disabled={visitedNote(-1) < 0} aria-label="Navigate back" onClick={() => actions.step(-1)}>
         <ArrowLeftIcon />
       </Button>
-      <Button variant="ghost" size="icon-sm" disabled aria-label="Navigate forward">
+      <Button variant="ghost" size="icon-sm" disabled={visitedNote(1) < 0} aria-label="Navigate forward" onClick={() => actions.step(1)}>
         <ArrowRightIcon />
       </Button>
 
@@ -177,7 +238,6 @@ export function ViewHeader({ title, ...state }: ViewState & { title: string }) {
 
       <SaveButton />
 
-      {/* Right: reading toggle and more-options menu */}
       <div className="flex items-center">
         <Tooltip>
           <TooltipTrigger

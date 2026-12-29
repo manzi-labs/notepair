@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { PlusIcon, XIcon } from "@phosphor-icons/react";
+import { PlusIcon, PushPinIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import type { Note, NoteActions } from "@/notes/useNotes";
 import { BarButton } from "./BarButton";
@@ -13,14 +13,12 @@ type TabBarProps = {
 export function TabBar({ tabs, activeId, actions }: TabBarProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Keep the active tab in view when it changes (new tab, Ctrl+Tab, …)
   useEffect(() => {
     listRef.current
       ?.querySelector<HTMLElement>('[aria-selected="true"]')
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId, tabs.length]);
 
-  // Arrow keys move between tabs (the ARIA tabs pattern)
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
@@ -48,7 +46,7 @@ export function TabBar({ tabs, activeId, actions }: TabBarProps) {
             tabIndex={active ? 0 : -1}
             title={tab.title}
             onClick={() => actions.activate(tab.id)}
-            onAuxClick={(e) => e.button === 1 && actions.close(tab.id)} // middle-click
+            onAuxClick={(e) => e.button === 1 && actions.close(tab.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") actions.activate(tab.id);
             }}
@@ -60,23 +58,23 @@ export function TabBar({ tabs, activeId, actions }: TabBarProps) {
                 : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
             )}
           >
-            {/* the VS Code-style accent line on the active tab */}
             {active && <span className="absolute inset-x-0 top-0 h-0.5 bg-primary" />}
             <span className="flex-1 truncate">{tab.failure?"! ":tab.saved!==tab.doc?"● ":""}{tab.title}</span>
             <button
               type="button"
               tabIndex={-1}
-              aria-label={`Close ${tab.title}`}
+              aria-label={`${tab.pinned ? "Unpin" : "Close"} ${tab.title}`}
               onClick={(e) => {
-                e.stopPropagation(); // don't also activate the tab
-                actions.close(tab.id);
+                e.stopPropagation();
+                if (tab.pinned) actions.togglePin(tab.id);
+                else actions.close(tab.id);
               }}
               className={cn(
                 "grid size-5 shrink-0 place-items-center hover:bg-muted",
-                active ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                active || tab.pinned ? "opacity-100" : "opacity-0 group-hover:opacity-100",
               )}
             >
-              <XIcon className="size-3" />
+              {tab.pinned ? <PushPinIcon className="size-3" /> : <XIcon className="size-3" />}
             </button>
           </div>
         );
@@ -85,11 +83,6 @@ export function TabBar({ tabs, activeId, actions }: TabBarProps) {
   );
 }
 
-/**
- * Desktop: the tab strip plus "+", at the top of the editor column. Same
- * height and border as the panel headers, so it lines up with "Files" and
- * "Outline" on either side.
- */
 export function TabRow(props: TabBarProps) {
   return (
     <div className="flex h-9 shrink-0 items-stretch border-b bg-sidebar">

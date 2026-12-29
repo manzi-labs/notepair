@@ -19,10 +19,21 @@ import { anchorSelection, collab } from "./collab";
 import { type CursorInfo, cursorInfo } from "./cursorInfo";
 import { lanoteTheme } from "./theme";
 import { type EditMode, modeExtensions } from "./viewMode";
+import { notesChanged, wikilinks } from "./wikilinks";
+import { wikiSyntax } from "@/notes/links";
+import { actions, noteList, preview } from "@/notes/useNotes";
 
 const modeCompartment = new Compartment();
 const settingsCompartment = new Compartment();
 const vimCompartment = new Compartment();
+
+const templateKey = {
+  key: "Alt-t",
+  run: () => {
+    if (!preview) actions.patch({ dialog: "template" });
+    return true;
+  },
+};
 
 type Parked = {
   state: EditorState;
@@ -33,11 +44,9 @@ type Parked = {
 
 type EditorProps = {
   noteId: string | null;
-  /** The document to edit. Changes with noteId. */
   live?: LiveNote;
   editMode: EditMode;
   hidden: boolean;
-  /** Focus the editor when a note is shown. Off on mobile, where that wouldn't open the keyboard. */
   autoFocus: boolean;
   onReady: (view: EditorView | null) => void;
   onFocusChange: (focused: boolean) => void;
@@ -58,8 +67,6 @@ export function Editor({
   const viewRef = useRef<EditorView | null>(null);
   const parked = useRef(new Map<string, Parked>());
   const s = useSettings();
-  // Only the editor-related settings, so changing e.g. the theme doesn't
-  // reconfigure CodeMirror
   const editorSettings = useMemo<EditorSettings>(
     () => ({
       lineNumbers: s.lineNumbers,
@@ -68,10 +75,12 @@ export function Editor({
       highlightActiveLine: s.highlightActiveLine,
       autoPair: s.autoPair,
       spellcheck: s.spellcheck,
+      indent: s.indent,
     }),
-    [s.lineNumbers, s.relativeLineNumbers, s.wrapLines, s.highlightActiveLine, s.autoPair, s.spellcheck],
+    [s.lineNumbers, s.relativeLineNumbers, s.wrapLines, s.highlightActiveLine, s.autoPair, s.spellcheck, s.indent],
   );
   const vimOn = s.vim;
+  const byDevice = editMode === "live" ? s.markLive : s.markSource;
   const shownId = useRef<string | null>(null);
   const shownLive = useRef<LiveNote | undefined>(undefined);
 
@@ -87,12 +96,13 @@ export function Editor({
       extensions: [
         // First, so Vim sees keys before every other keymap
         vimCompartment.of(vimOn ? vimExtension : []),
-        Prec.high(keymap.of(formatKeymap)),
+        Prec.high(keymap.of([...formatKeymap, templateKey])),
         live ? collab(live) : [],
         lanoteSetup,
         lanoteTheme,
-        markdown({ base: markdownLanguage, codeLanguages: languages }),
-        modeCompartment.of(modeExtensions(editMode)),
+        markdown({ base: markdownLanguage, codeLanguages: languages, extensions: wikiSyntax }),
+        wikilinks,
+        modeCompartment.of(modeExtensions(editMode, byDevice)),
         settingsCompartment.of(settingsExtensions(editorSettings)),
         EditorView.updateListener.of((update) => {
           if (update.focusChanged)
@@ -104,7 +114,6 @@ export function Editor({
       ],
     });
 
-  // Create view
   useEffect(() => {
     const view = new EditorView({
       parent: hostRef.current!,
@@ -122,7 +131,6 @@ export function Editor({
     };
   }, []);
 
-  // Switch notes: park old state, introduce new state
   useEffect(() => {
     const view = viewRef.current;
     if (!view || noteId === null || noteId === shownId.current) return;
@@ -138,8 +146,7 @@ export function Editor({
     }
 
     const cached = parked.current.get(noteId);
-    // Reuse the parked state (folds, Vim marks) unless the note changed meanwhile:
-    // the binding expects the editor and the document to start out identical.
+    // The binding expects the editor and the document to start out identical.
     const same = cached?.live === live;
     const saved = same && cached?.state.doc.toString() === live?.value ? cached : undefined;
     parked.current.delete(noteId);
@@ -148,32 +155,33 @@ export function Editor({
     view.setState(saved?.state ?? createNodeState(live, same ? cached?.selection?.() : undefined));
     if (saved) view.dispatch({ effects: saved.scroll });
     if (!hidden && autoFocus) view.focus();
-    // setState fires no update listener, so report the new cursor ourselves
     callbacks.current.onCursorChange(cursorInfo(view.state));
   }, [noteId]);
 
-  // Apply editor settings. Also on note switch: a parked state still has the
-  // settings from when it was parked.
+  // Also on note switch: a parked state has the settings from when it was parked.
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: settingsCompartment.reconfigure(settingsExtensions(editorSettings)),
     });
   }, [editorSettings, noteId]);
 
-  // Vim on/off. Its own compartment: reconfiguring it resets Vim's state, so
-  // only touch it when the Vim setting itself changes (or the note does).
+  // On its own, because reconfiguring this compartment resets Vim's state.
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: vimCompartment.reconfigure(vimOn ? vimExtension : []),
     });
   }, [vimOn, noteId]);
 
-  // Swap source / live preview without recreating view
+  const notes = noteList().paths.join("\n");
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: notesChanged.of(null) });
+  }, [notes, noteId]);
+
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: modeCompartment.reconfigure(modeExtensions(editMode)),
+      effects: modeCompartment.reconfigure(modeExtensions(editMode, byDevice)),
     });
-  }, [editMode, noteId]);
+  }, [editMode, byDevice, noteId]);
 
   const wasHidden = useRef(hidden);
   useEffect(() => {

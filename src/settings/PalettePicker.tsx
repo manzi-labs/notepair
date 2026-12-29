@@ -1,45 +1,94 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, type KeyboardEvent, useRef, useState } from "react";
+import { Popover } from "@base-ui/react/popover";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { PALETTES, type PaletteId, paletteVars } from "@/editor/palettes";
 import { cn } from "@/lib/utils";
+import { SettingRow } from "./controls";
 import { setSetting, useSettings } from "./settings";
 import { useIsDark } from "./useApplySettings";
 
 const IDS = Object.keys(PALETTES) as PaletteId[];
 
-/**
- * One preview card per palette, in the variant the mode picks. A
- * sample sets its palette's variables on itself, so the .syn-* classes inside use them.
- */
 export function PalettePicker() {
   const { editorPalette } = useSettings();
   const dark = useIsDark();
+  const [open, setOpen] = useState(false);
+  const current = useRef<HTMLButtonElement>(null);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    const cards = [...e.currentTarget.querySelectorAll("button")];
+    const columns = getComputedStyle(e.currentTarget).gridTemplateColumns.split(" ").length;
+    const from = cards.indexOf(document.activeElement as HTMLButtonElement);
+    cards[from + (e.key === "ArrowDown" ? columns : -columns)]?.focus();
+    e.preventDefault();
+  };
+
   return (
-    <div className="py-2">
-      <ToggleGroup
-        value={[editorPalette]}
-        onValueChange={(v) => v.length > 0 && setSetting("editorPalette", v[0] as PaletteId)}
-        aria-label="Colours"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
-      >
-        {IDS.map((id) => (
-          <Toggle
-            key={id}
-            value={id}
-            className="group flex flex-col overflow-hidden border text-left outline-none focus-visible:ring-2 focus-visible:ring-ring data-[pressed]:border-primary data-[pressed]:ring-2 data-[pressed]:ring-primary"
+    <SettingRow
+      label="Colours"
+      description="For the whole app, notes included. Each theme has a light and a dark version, picked by the mode above."
+    >
+      {(id) => (
+        <Popover.Root open={open} onOpenChange={setOpen}>
+          <Popover.Trigger
+            aria-labelledby={`${id} ${id}-value`}
+            className="flex h-7 items-center gap-2 border bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
           >
-            <Sample id={id} dark={dark} />
-            <span className="border-t bg-background px-2 py-1 text-xs text-muted-foreground group-data-[pressed]:text-foreground">
-              {PALETTES[id].label}
-            </span>
-          </Toggle>
-        ))}
-      </ToggleGroup>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Colours the whole app, notes included. Every palette has a light and a dark version, picked by the mode above.
-      </p>
-    </div>
+            <Swatches id={editorPalette} dark={dark} />
+            <span id={`${id}-value`}>{PALETTES[editorPalette].label}</span>
+            <CaretDownIcon className="size-3 text-muted-foreground" />
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50 outline-none">
+              <Popover.Popup
+                aria-labelledby={id}
+                initialFocus={current}
+                className="max-h-[min(28rem,var(--available-height))] w-[min(30rem,var(--available-width))] overflow-y-auto bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none"
+              >
+                <ToggleGroup
+                  value={[editorPalette]}
+                  onValueChange={(v) => {
+                    if (v.length > 0) setSetting("editorPalette", v[0] as PaletteId);
+                    setOpen(false);
+                  }}
+                  onKeyDown={onKeyDown}
+                  aria-labelledby={id}
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+                >
+                  {IDS.map((palette) => (
+                    <Toggle
+                      key={palette}
+                      ref={palette === editorPalette ? current : undefined}
+                      value={palette}
+                      className="group flex flex-col overflow-hidden border text-left outline-none focus-visible:ring-2 focus-visible:ring-ring data-[pressed]:border-primary data-[pressed]:ring-2 data-[pressed]:ring-primary"
+                    >
+                      <Sample id={palette} dark={dark} />
+                      <span className="border-t bg-background px-2 py-1 text-xs text-muted-foreground group-data-[pressed]:text-foreground">
+                        {PALETTES[palette].label}
+                      </span>
+                    </Toggle>
+                  ))}
+                </ToggleGroup>
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
+    </SettingRow>
+  );
+}
+
+function Swatches({ id, dark }: { id: PaletteId; dark: boolean }) {
+  const { bg, heading, keyword, string } = PALETTES[id][dark ? "dark" : "light"];
+  return (
+    <span aria-hidden className="flex border">
+      {[bg, heading, keyword, string].map((color, i) => (
+        <span key={i} className="h-3.5 w-2.5" style={{ background: color }} />
+      ))}
+    </span>
   );
 }
 

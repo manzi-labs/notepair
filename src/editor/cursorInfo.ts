@@ -1,12 +1,12 @@
 import type { EditorState } from "@codemirror/state";
 
-/** What the status bar shows about the cursor and selection. */
 export type CursorInfo = {
   totalLines: number;
-  line: number; // 1-based, of the main cursor
-  col: number; // 1-based
-  selections: number; // > 1 with multiple cursors (Ctrl+click, Ctrl+D…)
-  selectedChars: number; // summed over every selection range
+  pos: number;
+  line: number;
+  col: number;
+  selections: number;
+  selectedChars: number;
   selectedLines: number;
 };
 
@@ -25,6 +25,7 @@ export function cursorInfo(state: EditorState): CursorInfo {
 
   return {
     totalLines: doc.lines,
+    pos: head,
     line: line.number,
     col: head - line.from + 1,
     selections: selection.ranges.length,

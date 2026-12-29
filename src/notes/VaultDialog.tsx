@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Button } from "@/components/ui/button";
 import { actions, useNotes, type Vault } from "./useNotes";
-import { basename } from "./files";
+import { basename, parent, stem } from "./files";
+import { listTemplates } from "./templates";
 import { pickVault } from "./FileBrowser";
 import { RemoteVaults } from "@/settings/DevicesPage";
 
@@ -29,7 +30,7 @@ export function Welcome() {
 }
 
 export function VaultDialog() {
-  const { dialog, registry: r, entries, error, vault } = useNotes();
+  const { dialog, registry: r, entries, error, vault, active, settings } = useNotes();
   const [name, setName] = useState("");
   const [directory, setDirectory] = useState(r.directory);
   const [edit, setEdit] = useState<{ vault: Vault; name: string }>();
@@ -53,14 +54,35 @@ export function VaultDialog() {
       await actions.renameVault(edit.vault.id, edit.name);
       revert();
     } catch {
-      // The queue reports the native error. Keep the draft for correction.
       setReview(false);
     } finally {
       setSaving(false);
     }
   };
   const field = "w-full border bg-background px-3 py-2";
-  const files = entries.filter((e) => !e.folder && e.path.toLowerCase().includes(name.toLowerCase()));
+  const matches = entries.filter((e) => e.path.toLowerCase().includes(name.toLowerCase()));
+  const files = matches.filter((e) => !e.folder);
+  const shown = (path: string) => settings.hidden || !/(^|\/)\./.test(path);
+  const targets =
+    dialog === "move"
+      ? [
+          ...("vault folder".includes(name.toLowerCase()) ? [""] : []),
+          ...matches.filter((e) => e.folder && shown(e.path)).map((e) => e.path),
+        ].filter((path) => active && path !== parent(active.path))
+      : dialog === "template"
+        ? listTemplates(files, settings.templates).map((e) => e.path)
+        : files.map((e) => e.path).filter((path) => path !== active?.path && shown(path));
+  const target = (path: string) =>
+    dialog === "template" ? path.slice(settings.templates.length + 1).replace(/\.md$/i, "") : path || "Vault folder";
+  const pick = (path: string) => {
+    if (!active) return;
+    if (dialog === "template") return actions.insertTemplate(path);
+    actions.patch({
+      dialog: undefined,
+      confirm: dialog === "merge" ? { kind: "merge", from: active.path, to: path } : undefined,
+    });
+    if (dialog === "move") actions.moveNote(active.path, path);
+  };
   return (
     <Dialog.Root
       open={!!dialog}
@@ -84,7 +106,13 @@ export function VaultDialog() {
                 ? "Create new vault"
                 : dialog === "open"
                   ? "Open note"
-                  : "Manage vaults"}
+                  : dialog === "move"
+                    ? `Move “${stem(active?.path ?? "")}” to…`
+                    : dialog === "merge"
+                      ? `Add “${stem(active?.path ?? "")}” to the end of…`
+                      : dialog === "template"
+                        ? "Insert template"
+                        : "Manage vaults"}
           </Dialog.Title>
           {error && (
             <p role="alert" className="mb-3 break-words text-destructive">
@@ -131,6 +159,38 @@ export function VaultDialog() {
                 </button>
               ))}
               {!files.length && <p className="py-3">No matching notes</p>}
+            </>
+          ) : dialog === "move" || dialog === "merge" || dialog === "template" ? (
+            <>
+              <input
+                autoFocus
+                placeholder={{ move: "Find a folder…", merge: "Find a note…", template: "Find a template…" }[dialog]}
+                aria-label={{ move: "Find folder", merge: "Find note", template: "Find template" }[dialog]}
+                className={field}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && targets.length) pick(targets[0]);
+                }}
+              />
+              {targets.map((path) => (
+                <button
+                  key={path}
+                  className="block w-full break-all p-2 text-left hover:bg-muted"
+                  onClick={() => pick(path)}
+                >
+                  {target(path)}
+                </button>
+              ))}
+              {!targets.length && (
+                <p className="py-3">
+                  {dialog === "move"
+                    ? "No other folders"
+                    : dialog === "merge" || listTemplates(entries, settings.templates).length
+                      ? "No matching notes"
+                      : `No notes in “${settings.templates}”. Add one there, or choose another folder in Settings, under Files and links.`}
+                </p>
+              )}
             </>
           ) : dialog === "create" ? (
             <form

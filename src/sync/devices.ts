@@ -7,7 +7,7 @@ import type { VaultEngine } from "./engine.ts";
 import { setSyncStatus, syncState } from "./syncStatus.ts";
 
 export type Device = { id: string; name: string };
-export type RemoteVault = { id: string; name: string };
+type RemoteVault = { id: string; name: string };
 export type Pairing =
   | { step: "starting" }
   | { step: "showing"; code: string }
@@ -17,11 +17,10 @@ export type Pairing =
   | { step: "done"; name: string }
   | { step: "failed"; message: string };
 type DeviceState = {
-  /** What other devices call this one. */
+  id: string;
   name: string;
   devices: Device[];
   linked: string[];
-  /** The vaults each connected device has. */
   vaults: Record<string, RemoteVault[]>;
   pairing: Pairing | null;
 };
@@ -33,7 +32,6 @@ type Event =
   | { kind: "confirm"; name: string; check: string }
   | { kind: "paired"; name: string }
   | { kind: "pairingFailed"; message: string };
-/** Set by the notes store, which owns the vaults. */
 type Vaults = {
   vaults(): RemoteVault[];
   engine(vault: string): Promise<VaultEngine>;
@@ -42,14 +40,13 @@ type Vaults = {
   error(message: string): void;
 };
 
-let state: DeviceState = { name: "", devices: [], linked: [], vaults: {}, pairing: null };
+let state: DeviceState = { id: "", name: "", devices: [], linked: [], vaults: {}, pairing: null };
 const listeners = new Set<() => void>();
 function patch(update: Partial<DeviceState>) {
   state = { ...state, ...update };
   publishStatus();
   listeners.forEach((notify) => notify());
 }
-/** Work out where each device stands, for the status bar. */
 export function publishStatus() {
   const own = app?.vaults().map((v) => v.id) ?? [];
   const engines = app?.engines() ?? [];
@@ -75,14 +72,23 @@ export function useDevices() {
   );
 }
 
-const COLORS = ["#2563eb", "#db2777", "#16a34a", "#d97706", "#9333ea", "#0891b2", "#dc2626"];
-/** The name and colour other devices show next to this one's cursor. */
-export function cursorUser() {
+export const COLORS = ["#2563eb", "#db2777", "#16a34a", "#d97706", "#9333ea", "#0891b2", "#dc2626"];
+export function defaultColor(device: string) {
   let hash = 0;
-  for (const char of state.name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  const color = COLORS[hash % COLORS.length];
-  return { name: state.name || "Another device", color, colorLight: color + "33" };
+  for (const char of device) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return COLORS[hash % COLORS.length];
 }
+export const deviceColor = (device: string) => `var(--device-${device}, ${defaultColor(device)})`;
+
+export function cursorUser() {
+  const color = deviceColor(state.id);
+  return {
+    name: state.name || "Another device",
+    color,
+    colorLight: `color-mix(in srgb, ${color} 20%, transparent)`,
+  };
+}
+export const ownDevice = () => ({ id: state.id, name: state.name });
 
 let app: Vaults | undefined;
 /** Links on which this side starts comparing notes. */
@@ -110,7 +116,6 @@ function sendVaults(device: string) {
   encoding.writeVarString(e, JSON.stringify(app?.vaults() ?? []));
   sendTo(device, encoding.toUint8Array(e));
 }
-/** Tell connected devices that this device's vaults changed. */
 export function announceVaults() {
   for (const device of state.linked) {
     sendVaults(device);
@@ -118,7 +123,6 @@ export function announceVaults() {
   }
   if (state.linked.length) publishStatus();
 }
-/** Start syncing every vault that both devices have. */
 function compare(device: string) {
   if (!app || !first.has(device)) return;
   const { run, error } = app;
@@ -186,22 +190,25 @@ function onEvent(event: Event) {
       patch({ pairing: { step: "done", name: event.name } });
       break;
     case "pairingFailed":
-      // Null: cancelled here, so there is nothing left to report.
       if (state.pairing) patch({ pairing: { step: "failed", message: event.message } });
       break;
   }
 }
 async function loadDevices() {
-  const { name, devices } = await invoke<{ name: string; devices: Device[] }>("sync_devices");
-  patch({ name, devices });
-  for (const engine of app?.engines() ?? []) engine.user = cursorUser();
+  const { id = "", name, devices } = await invoke<{ id?: string; name: string; devices: Device[] }>("sync_devices");
+  patch({ id, name, devices });
+  for (const engine of app?.engines() ?? []) {
+    engine.user = cursorUser();
+    engine.device = ownDevice();
+  }
 }
 
 export function startDevices(vaults: Vaults) {
   app = vaults;
+  const loaded = loadDevices();
   void (async () => {
     try {
-      await loadDevices();
+      await loaded;
       const events = new Channel<Event>();
       events.onmessage = onEvent;
       await invoke("sync_start", { events });
@@ -209,6 +216,7 @@ export function startDevices(vaults: Vaults) {
       setSyncStatus({ error: String(error) });
     }
   })();
+  return loaded.catch(() => {});
 }
 
 const attempt = async (step: Pairing, task: () => Promise<void>) => {
@@ -223,7 +231,6 @@ export const deviceActions = {
   showCode: () =>
     attempt({ step: "starting" }, async () => {
       const code = await invoke<string>("pair_show");
-      // Cancelled while going online
       if (state.pairing?.step === "starting") patch({ pairing: { step: "showing", code } });
       else if (!state.pairing) await invoke("pair_cancel");
     }),

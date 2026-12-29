@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { load, type Store } from "@tauri-apps/plugin-store";
 import type { EditMode } from "@/editor/viewMode";
 import { PALETTES, type PaletteId } from "@/editor/palettes";
+import type { GraphColor } from "@/graph/graphCanvas";
 import { FONT_PRESETS, type FontPreset } from "./fonts";
 import {
   defaultFloats,
@@ -19,36 +20,43 @@ import {
 export type Theme = "system" | "light" | "dark";
 
 export type Settings = {
-  // Status bar
   widgetFloats: WidgetFloats;
   matchSidePanels: boolean;
   statusBarLayout: StatusBarLayout;
   vimStatusLineSegments: Segment[];
-  // General
   defaultEditMode: EditMode;
   openInReading: boolean;
-  // Editor
   lineNumbers: boolean;
   relativeLineNumbers: boolean;
   wrapLines: boolean;
   highlightActiveLine: boolean;
-  autoPair: boolean; // close brackets, quotes, ** and the like
+  autoPair: boolean;
   readableWidth: boolean;
   spellcheck: boolean;
+  indent: "2" | "4" | "tab";
   vim: boolean;
-  // Appearance
-  theme: Theme; // also picks the palette's light or dark variant
+  graphColor: GraphColor;
+  dailyVault: string; // its ID, or "" for none
+  dailyOnStart: boolean;
+  dailyName: string;
+  dailyTemplate: string;
+  deviceColors: Record<string, string>;
+  markSource: boolean;
+  markLive: boolean;
+  markReading: boolean;
+  markStyle: "tint" | "underline";
+  theme: Theme;
   editorPalette: PaletteId; // colours the whole app; named before it did
   uiFont: FontPreset;
   uiFontCustom: string;
-  uiSize: number; // px, the root font size: scales the whole interface
+  uiSize: number;
   editorFont: FontPreset;
   editorFontCustom: string;
-  fontSize: number; // px, editor text
-  lineHeight: number; // editor text
+  fontSize: number;
+  lineHeight: number;
 };
 
-export const DEFAULTS: Settings = {
+const DEFAULTS: Settings = {
   widgetFloats: defaultFloats,
   matchSidePanels: false,
   statusBarLayout: defaultLayout,
@@ -62,7 +70,18 @@ export const DEFAULTS: Settings = {
   autoPair: true,
   readableWidth: true,
   spellcheck: false,
+  indent: "2",
   vim: false,
+  graphColor: "none",
+  dailyVault: "",
+  dailyOnStart: false,
+  dailyName: "YYYY-MM-DD",
+  dailyTemplate: "Daily",
+  deviceColors: {},
+  markSource: false,
+  markLive: false,
+  markReading: false,
+  markStyle: "tint",
   theme: "system",
   editorPalette: "lanote",
   uiFont: "jetbrains",
@@ -77,14 +96,17 @@ export const DEFAULTS: Settings = {
 /** Settings that only allow certain values. typeof alone would accept any string. */
 const ALLOWED: Partial<Record<keyof Settings, readonly unknown[]>> = {
   defaultEditMode: ["live", "source"],
+  graphColor: ["none", "backlinks", "links"],
+  indent: ["2", "4", "tab"],
+  markStyle: ["tint", "underline"],
   theme: ["system", "light", "dark"],
   editorPalette: Object.keys(PALETTES),
   uiFont: Object.keys(FONT_PRESETS),
   editorFont: Object.keys(FONT_PRESETS),
 };
 
-const FILE = "settings.json"; // lives in the app data folder
-const BROWSER_KEY = "lanote:settings"; // fallback for `npm run dev` in a browser
+const FILE = "settings.json";
+const BROWSER_KEY = "lanote:settings";
 
 let settings: Settings = DEFAULTS;
 let store: Store | null = null;
@@ -95,7 +117,6 @@ function update(next: Settings) {
   listeners.forEach((notify) => notify());
 }
 
-/** Keep only keys we know, with values of the right type (and allowed, for choices). */
 function sanitize(saved: Record<string, unknown>): Partial<Settings> {
   const clean: Record<string, unknown> = {};
   for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
@@ -104,18 +125,20 @@ function sanitize(saved: Record<string, unknown>): Partial<Settings> {
     if (key === "statusBarLayout") clean[key] = readLayout(saved[key]);
     else if (key === "widgetFloats") clean[key] = readFloats(saved[key]);
     else if (key === "vimStatusLineSegments") clean[key] = readSegments(saved[key]);
+    else if (key === "deviceColors")
+      clean[key] = Object.fromEntries(
+        Object.entries(saved[key] ?? {}).filter(([, color]) => /^#[0-9a-f]{6}$/i.test(String(color))),
+      );
     else clean[key] = saved[key];
   }
   return clean as Partial<Settings>;
 }
 
-/** Call once, before the first render. Never throws: worst case, defaults. */
 export async function loadSettings() {
   try {
     if (isTauri()) {
-      store = await load(FILE, { autoSave: 200 }); // save 200ms after the last change
+      store = await load(FILE, { autoSave: 200 });
       update({ ...DEFAULTS, ...sanitize(Object.fromEntries(await store.entries())) });
-      // Changed from elsewhere (another window, the Rust side): follow along.
       await store.onChange((key, value) => {
         const patch = sanitize({ [key]: value });
         if (Object.keys(patch).length) update({ ...settings, ...patch });
@@ -131,13 +154,11 @@ export async function loadSettings() {
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
   if (settings[key] === value) return;
-  update({ ...settings, [key]: value }); // the UI updates right away…
-  // …and saving happens in the background.
+  update({ ...settings, [key]: value });
   if (store) store.set(key, value).catch((err) => console.error("Couldn't save setting", err));
   else localStorage.setItem(BROWSER_KEY, JSON.stringify(settings));
 }
 
-/** Put the given settings back to their defaults. */
 export function resetSettings(keys: readonly (keyof Settings)[]) {
   for (const key of keys) setSetting(key, DEFAULTS[key]);
 }

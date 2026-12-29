@@ -1,25 +1,17 @@
-/**
- * Colour palettes, each with a light and a dark variant. The theme setting
- * picks the variant. They're applied as CSS variables, so switching never
- * touches CodeMirror: paletteVars for the editor, appVars for everything else.
- */
-
-export type Colors = {
-  // The editor area
+type Colors = {
   bg: string;
   fg: string;
-  muted: string; // gutter numbers, quote text, dimmed markdown marks
+  muted: string;
   gutterBg: string;
   selection: string;
   activeLine: string;
   cursor: string;
   border: string;
-  codeBg: string; // inline code and reading-view code blocks
-  // Syntax
+  codeBg: string;
   comment: string;
   keyword: string;
   string: string;
-  number: string; // also booleans, null and other atoms
+  number: string;
   function: string;
   variable: string;
   type: string;
@@ -29,11 +21,11 @@ export type Colors = {
   attribute: string;
   heading: string;
   link: string;
-  meta: string; // markdown marks (#, **, >), annotations, preprocessor
+  meta: string;
   invalid: string;
 };
 
-export type Palette = { label: string; light: Colors; dark: Colors };
+type Palette = { label: string; light: Colors; dark: Colors };
 
 const githubLightSyntax = {
   comment: "#59636e",
@@ -71,7 +63,6 @@ const githubDarkSyntax = {
   invalid: "#ffa198",
 };
 
-/** The app's own colours, for the default palette. */
 const appChrome = {
   bg: "var(--background)",
   fg: "var(--foreground)",
@@ -110,7 +101,6 @@ export const PALETTES = {
   "tokyo-night": {
     label: "Tokyo Night",
     light: {
-      // Tokyo Night Day
       bg: "#e1e2e7", fg: "#3760bf", muted: "#6172b0", gutterBg: "#e1e2e7", selection: "#b7c1e3",
       activeLine: "#d0d5e3", cursor: "#3760bf", border: "#c4c8da", codeBg: "#d0d5e3",
       comment: "#848cb5", keyword: "#9854f1", string: "#587539", number: "#b15c00", function: "#2e7de9",
@@ -118,7 +108,6 @@ export const PALETTES = {
       attribute: "#9854f1", heading: "#2e7de9", link: "#387068", meta: "#8c6c3e", invalid: "#f52a65",
     },
     dark: {
-      // Tokyo Night
       bg: "#1a1b26", fg: "#c0caf5", muted: "#737aa2", gutterBg: "#1a1b26", selection: "#283457",
       activeLine: "#292e42", cursor: "#c0caf5", border: "#292e42", codeBg: "#16161e",
       comment: "#565f89", keyword: "#bb9af7", string: "#9ece6a", number: "#ff9e64", function: "#7aa2f7",
@@ -159,7 +148,6 @@ export const PALETTES = {
   catppuccin: {
     label: "Catppuccin",
     light: {
-      // Latte
       bg: "#eff1f5", fg: "#4c4f69", muted: "#6c6f85", gutterBg: "#eff1f5", selection: "#bcc0cc",
       activeLine: "#e6e9ef", cursor: "#dc8a78", border: "#ccd0da", codeBg: "#e6e9ef",
       comment: "#7c7f93", keyword: "#8839ef", string: "#40a02b", number: "#fe640b", function: "#1e66f5",
@@ -167,7 +155,6 @@ export const PALETTES = {
       attribute: "#df8e1d", heading: "#d20f39", link: "#7287fd", meta: "#ea76cb", invalid: "#d20f39",
     },
     dark: {
-      // Mocha
       bg: "#1e1e2e", fg: "#cdd6f4", muted: "#a6adc8", gutterBg: "#1e1e2e", selection: "#45475a",
       activeLine: "#2a2b3c", cursor: "#f5e0dc", border: "#313244", codeBg: "#181825",
       comment: "#9399b2", keyword: "#cba6f7", string: "#a6e3a1", number: "#fab387", function: "#89b4fa",
@@ -195,8 +182,6 @@ export const PALETTES = {
   nord: {
     label: "Nord",
     light: {
-      // Nord has no light variant. Snow Storm background, with darker
-      // accents so they're readable on it.
       bg: "#eceff4", fg: "#2e3440", muted: "#4c566a", gutterBg: "#e5e9f0", selection: "#d8dee9",
       activeLine: "#e5e9f0", cursor: "#2e3440", border: "#d8dee9", codeBg: "#e5e9f0",
       comment: "#6b7690", keyword: "#5e81ac", string: "#4c6b30", number: "#8c5b87", function: "#2f6f82",
@@ -214,7 +199,6 @@ export const PALETTES = {
   "rose-pine": {
     label: "Rosé Pine",
     light: {
-      // Dawn
       bg: "#faf4ed", fg: "#575279", muted: "#797593", gutterBg: "#faf4ed", selection: "#dfdad9",
       activeLine: "#f4ede8", cursor: "#575279", border: "#f2e9e1", codeBg: "#f2e9e1",
       comment: "#9893a5", keyword: "#286983", string: "#ea9d34", number: "#ea9d34", function: "#d7827e",
@@ -222,7 +206,6 @@ export const PALETTES = {
       attribute: "#907aa9", heading: "#907aa9", link: "#907aa9", meta: "#797593", invalid: "#b4637a",
     },
     dark: {
-      // Main
       bg: "#191724", fg: "#e0def4", muted: "#908caa", gutterBg: "#191724", selection: "#403d52",
       activeLine: "#21202e", cursor: "#e0def4", border: "#26233a", codeBg: "#1f1d2e",
       comment: "#6e6a86", keyword: "#31748f", string: "#f6c177", number: "#f6c177", function: "#ebbcba",
@@ -246,7 +229,6 @@ const CHROME_VARS: Partial<Record<keyof Colors, string>> = {
   codeBg: "--editor-code-bg",
 };
 
-/** CSS variables for one variant: --editor-* for the editor area, --syn-* for syntax. */
 export function paletteVars(colors: Colors): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const [key, value] of Object.entries(colors) as [keyof Colors, string][]) {
@@ -257,7 +239,6 @@ export function paletteVars(colors: Colors): Record<string, string> {
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** `amount` (0 to 1) of the way from one #rrggbb colour to another. */
 function mix(from: string, to: string, amount: number) {
   const target = channels(to);
   const mixed = channels(from).map((c, i) => Math.round(c + (target[i] - c) * amount));
@@ -272,13 +253,11 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG contrast ratio, 1 to 21. */
 function contrast(a: string, b: string) {
   const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
   return (high + 0.05) / (low + 0.05);
 }
 
-/** The colour itself, or the nearest shade that's readable on all the backgrounds. */
 function readable(color: string, backgrounds: string[]) {
   const end = luminance(backgrounds[0]) > 0.5 ? "#000000" : "#ffffff";
   let shade = color;
@@ -287,10 +266,6 @@ function readable(color: string, backgrounds: string[]) {
   return shade;
 }
 
-/**
- * The app's own variables (see App.css) for a palette: bars, panels, menus and
- * dialogs. Empty for the default palette, which App.css already describes.
- */
 export function appVars(id: PaletteId, dark: boolean): Record<string, string> {
   if (id === "lanote") return {};
   const c: Colors = PALETTES[id][dark ? "dark" : "light"];

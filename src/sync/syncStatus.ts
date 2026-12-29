@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-/** Where a paired device stands. "unshared" means online, but with no vault in common. */
 export type SyncState = "offline" | "syncing" | "synced" | "unshared";
 export type DeviceStatus = { name: string; state: SyncState };
 
@@ -48,8 +47,6 @@ export function deviceSummary(devices: DeviceStatus[]) {
   return `${total} ${total === 1 ? "device" : "devices"} · ${parts.join(", ")}`;
 }
 
-// A tiny store outside React. devices.ts and the notes store call
-// setSyncStatus; components read it with useSyncStatus.
 let status: SyncStatus = { devices: [], error: null, transfer: null };
 const listeners = new Set<() => void>();
 

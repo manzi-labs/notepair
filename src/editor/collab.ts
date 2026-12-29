@@ -1,4 +1,4 @@
-import { type Extension, Facet } from "@codemirror/state";
+import { type EditorState, type Extension, Facet } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
 import { CodeMirror } from "@replit/codemirror-vim";
 import * as Y from "yjs";
@@ -7,7 +7,8 @@ import type { LiveNote } from "@/sync/liveNote";
 
 const shown = Facet.define<LiveNote, LiveNote | undefined>({ combine: (notes) => notes[0] });
 
-/** Ties an editor state to a note: typing, undo and other devices' cursors. */
+export const shownNote = (state: EditorState) => state.facet(shown);
+
 export function collab(live: LiveNote): Extension {
   return [
     shown.of(live),
@@ -28,7 +29,6 @@ export function redo(view: EditorView) {
 CodeMirror.commands.undo = (cm: { cm6: EditorView }) => void undo(cm.cm6);
 CodeMirror.commands.redo = (cm: { cm6: EditorView }) => void redo(cm.cm6);
 
-/** A selection that stays with its text while other devices edit the note. */
 export function anchorSelection(live: LiveNote, { anchor, head }: { anchor: number; head: number }) {
   const at = (index: number) => Y.createRelativePositionFromTypeIndex(live.text, index);
   const [start, end] = [at(anchor), at(head)];

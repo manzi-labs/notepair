@@ -12,6 +12,11 @@ export type FileSettings = {
   foldersFirst: boolean;
   reveal: boolean;
   remember: boolean;
+  relink: "ask" | "always" | "never";
+  bookmarks: string[];
+  templates: string;
+  dateFormat: string;
+  timeFormat: string;
 };
 export const defaults: FileSettings = {
   location: "root",
@@ -26,6 +31,11 @@ export const defaults: FileSettings = {
   foldersFirst: true,
   reveal: true,
   remember: true,
+  relink: "ask",
+  bookmarks: [],
+  templates: "Templates",
+  dateFormat: "YYYY-MM-DD",
+  timeFormat: "HH:mm",
 };
 export function parseSettings(raw: unknown) {
   const result = { ...defaults };
@@ -36,7 +46,11 @@ export function parseSettings(raw: unknown) {
   }
   if (!["name", "created", "modified"].includes(result.sort)) result.sort = "name";
   if (!["root", "current", "specific"].includes(result.location)) result.location = "root";
+  if (!["ask", "always", "never"].includes(result.relink)) result.relink = "ask";
   if (![250, 500, 1000, 2000, 5000].includes(result.delay)) result.delay = 1000;
+  result.bookmarks = Array.isArray(result.bookmarks)
+    ? result.bookmarks.filter((p) => typeof p === "string")
+    : [];
   return result;
 }
 export const parent = (path: string) => path.substring(0, path.lastIndexOf("/"));
@@ -67,6 +81,8 @@ export function suggest(entries: Entry[], dir: string, base: string, folder: boo
     candidate = base + " " + i;
   return candidate;
 }
+export const mergeTexts = (first: string, second: string) =>
+  first.trim() ? first.replace(/\s+$/, "") + "\n\n" + second : second;
 export function compareEntries(s: FileSettings) {
   return (a: Entry, b: Entry) => {
     if (s.foldersFirst && a.folder !== b.folder) return a.folder ? -1 : 1;
@@ -77,7 +93,6 @@ export function compareEntries(s: FileSettings) {
     );
   };
 }
-/** Notes whose path has every word of the query: matching names first, then the most recent. */
 export function searchNotes(entries: Entry[], query: string, hidden = false) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));

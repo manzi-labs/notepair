@@ -1,8 +1,6 @@
-import { type ReactNode, useRef, useState } from "react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
+import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { PlusIcon, XIcon } from "@phosphor-icons/react";
+import { PlusIcon, PushPinIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Note, NoteActions } from "@/notes/useNotes";
@@ -13,26 +11,6 @@ type TabSwitcherProps = {
   actions: NoteActions;
 };
 
-gsap.registerPlugin(useGSAP);
-
-/** Plays once each time it mounts, which is each time the dialog opens. */
-function StaggerIn({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useGSAP(
-    () => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      gsap.from("li", { y: 16, autoAlpha: 0, duration: 0.2, stagger: 0.03, ease: "power2.out" });
-    },
-    { scope: ref }, // "li" only matches inside this wrapper
-  );
-  return (
-    <div ref={ref} className="contents">
-      {children}
-    </div>
-  );
-}
-
-/** Mobile: a Chrome-style tab counter that opens a grid of every open tab. */
 export function TabSwitcher({ tabs, activeId, actions }: TabSwitcherProps) {
   const [open, setOpen] = useState(false);
 
@@ -84,10 +62,13 @@ export function TabSwitcher({ tabs, activeId, actions }: TabSwitcherProps) {
             <Dialog.Close render={<Button variant="ghost">Done</Button>} />
           </header>
 
-          <StaggerIn>
             <ul className="grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-3">
-              {tabs.map((tab) => (
-                <li key={tab.id} className="relative">
+              {tabs.map((tab, i) => (
+                <li
+                  key={tab.id}
+                  className="relative animate-in fill-mode-both fade-in slide-in-from-bottom-4 motion-reduce:animate-none"
+                  style={{ animationDelay: `${i * 30}ms` }}
+                >
                   <button
                     type="button"
                     onClick={() => pick(tab.id)}
@@ -104,16 +85,15 @@ export function TabSwitcher({ tabs, activeId, actions }: TabSwitcherProps) {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`Close ${tab.title}`}
-                    onClick={() => actions.close(tab.id)}
+                    aria-label={`${tab.pinned ? "Unpin" : "Close"} ${tab.title}`}
+                    onClick={() => (tab.pinned ? actions.togglePin(tab.id) : actions.close(tab.id))}
                     className="absolute right-1 top-1"
                   >
-                    <XIcon />
+                    {tab.pinned ? <PushPinIcon /> : <XIcon />}
                   </Button>
                 </li>
               ))}
             </ul>
-          </StaggerIn>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

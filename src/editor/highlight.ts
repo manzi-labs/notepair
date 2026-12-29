@@ -1,12 +1,5 @@
 import { tagHighlighter, tags as t } from "@lezer/highlight";
 
-/**
- * Tags syntax with class names (syn-keyword, …) rather than colours. App.css
- * colours them from the palette's --syn-* variables. Used by the editor and
- * the reading view.
- *
- * The most specific tag wins, so `function(variableName)` beats `variableName`.
- */
 export const lanoteHighlighter = tagHighlighter([
   { tag: t.comment, class: "syn-comment" },
   { tag: t.keyword, class: "syn-keyword" },
@@ -26,7 +19,6 @@ export const lanoteHighlighter = tagHighlighter([
   { tag: [t.link, t.url], class: "syn-link" },
   { tag: [t.meta, t.processingInstruction, t.annotation, t.documentMeta], class: "syn-meta" },
   { tag: t.invalid, class: "syn-invalid" },
-  // Markdown (live preview adds heading sizes on top)
   { tag: t.strong, class: "syn-strong" },
   { tag: t.emphasis, class: "syn-emphasis" },
   { tag: t.strikethrough, class: "syn-strikethrough" },

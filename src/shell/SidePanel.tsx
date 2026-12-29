@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { minPanelWidth, type Side } from "./panelWidths";
@@ -11,7 +12,6 @@ type SidePanelProps = {
   onResize: (pixels: number) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** true = sit beside the editor (desktop); false = slide over it (mobile) */
   docked: boolean;
   children: ReactNode;
 };
@@ -32,8 +32,6 @@ export function SidePanel({
   if (!docked) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        {/* shadcn's sheet: use the sidebar colours, drop its × (Escape or a
-            tap on the backdrop closes it) */}
         <SheetContent side={side} showCloseButton={false} className="gap-0 bg-sidebar text-sidebar-foreground">
           <div className="flex h-9 shrink-0 items-center border-b px-3">
             <SheetTitle>{title}</SheetTitle>
@@ -48,7 +46,7 @@ export function SidePanel({
     <aside
       style={{ width: open ? width : 0 }}
       aria-label={title}
-      inert={!open} // closed = unfocusable and hidden from screen readers
+      inert={!open}
       className={cn(
         "relative flex shrink-0 overflow-hidden bg-sidebar text-sidebar-foreground",
         !drag && "transition-[width] duration-200 ease-out motion-reduce:transition-none",
@@ -56,7 +54,6 @@ export function SidePanel({
         !open && "border-0",
       )}
     >
-      {/* Keep the contents at their expanded width while the panel closes. */}
       <div style={{ width: width - 1 }} className="flex shrink-0 flex-col">
         <div className="flex h-9 shrink-0 items-center border-b px-3">
           <h2 className="text-sm font-medium">{title}</h2>
@@ -96,12 +93,35 @@ export function SidePanel({
   );
 }
 
-/** The "nothing here yet" body both panels use for now. */
-export function PanelPlaceholder({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+export function PanelSection({
+  title,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground [&_svg]:size-6">
-      {icon}
-      <p>{children}</p>
-    </div>
+    <section className={cn("flex flex-col border-b", open ? "min-h-24" : "shrink-0")}>
+      <h3 className="shrink-0">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => onOpenChange(!open)}
+          className="flex h-8 w-full items-center gap-1.5 px-2 text-xs font-medium hover:bg-muted max-md:h-10"
+        >
+          <CaretRightIcon className={cn("size-3 text-muted-foreground", open && "rotate-90")} />
+          {title}
+        </button>
+      </h3>
+      {open && (
+        <div data-scroll className="min-h-0 overflow-y-auto">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }

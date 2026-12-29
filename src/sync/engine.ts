@@ -3,27 +3,23 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { fromBase64, toBase64 } from "lib0/buffer";
 import { applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
-import { basename, type Entry } from "../notes/files.ts";
+import { basename, type Entry, parent } from "../notes/files.ts";
+import { claim } from "./authors.ts";
+import { History, type HistoryKind } from "./history.ts";
 import { LiveNote } from "./liveNote.ts";
 import { applyText, contentOf, docFrom, isNewer, textOf, toDisk, toLf, usesCrlf } from "./text.ts";
 
-/** What the engine needs from the app. Tests pass an in-memory one. */
-export type Host = {
+type Host = {
   file<T>(action: object): Promise<T>;
   loadState(key: string): Promise<Uint8Array | null>;
   storeState(key: string, data: Uint8Array): Promise<void>;
-  /** Run a task after the filesystem operations already queued. */
   run(task: () => Promise<void>): void;
-  /** Text changed. The host decides when to save. */
   changed(note: LiveNote): void;
   /** The file now belongs to `next`, or is gone if null. */
   replaced(note: LiveNote, next: LiveNote | null): void;
   moved(from: string, to: string): void;
-  /** Files changed on disk because of another device. */
   filesChanged(): void;
-  /** Resolves once the message has left this device. */
   send(peer: string, message: Uint8Array): void | Promise<void>;
-  /** A device has caught up with this vault. */
   synced(): void;
   progress(done: number, total: number): void;
   error(message: string): void;
@@ -34,9 +30,7 @@ const DISK = "disk";
 const LOCAL = "local";
 class Peer {
   readonly id: string;
-  /** Awareness clients seen from this device, per note, to clear when it disconnects. */
   readonly clients = new Map<string, Set<number>>();
-  /** Everything the other side was missing has been sent, and the reverse. */
   sent = false;
   received = false;
   constructor(id: string) {
@@ -46,6 +40,7 @@ class Peer {
 
 const Message = { state: 0, update: 1, done: 2, awareness: 3 } as const;
 const INDEX = "index";
+const HISTORY = "history";
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const IDLE_MS = 30_000;
 const SETTLE_MS = 100;
@@ -62,13 +57,9 @@ const validPath = (path: unknown): path is string =>
 const withSuffix = (path: string, suffix: string) => path.replace(/(\.md)$/i, ` (${suffix})$1`);
 
 /**
- * Keeps one vault's files, their Yjs documents and the other devices in step.
- *
  * `notes` is the shared index: note ID -> path, or a deletion mark. `placed` is
- * this device's own record of which file holds which note. Comparing `placed`
- * with the disk finds local changes; comparing it with `notes` finds what other
- * devices changed.
- *
+ * which file holds which note here. It differs from the disk after local changes,
+ * and from `notes` after changes on other devices.
  * Methods that return a promise touch the disk: call them from the host's queue.
  */
 export class VaultEngine {
@@ -82,11 +73,17 @@ export class VaultEngine {
   private readonly modified = new Map<string, number>();
   /** Notes to check for an edit that should undo a deletion. */
   private readonly touched = new Set<string>();
+  readonly history = new History();
+  /** The files here before Lanote first opened the vault aren't news. */
+  private importing = false;
+  /** A folder just deleted here. The history has it as one entry, without the notes inside. */
+  private removedFolder?: string;
   private indexUnstored = false;
   private remoteIndex = false;
   private settleTimer?: ReturnType<typeof setTimeout>;
   private sweepTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
+  device = { id: "", name: "" };
   user = { name: "This device", color: "#3b82f6", colorLight: "#3b82f633" };
 
   constructor(vault: string, host: Host) {
@@ -96,6 +93,13 @@ export class VaultEngine {
 
   async start() {
     const record = await this.host.loadState(INDEX);
+    this.importing = !record;
+    const past = await this.host.loadState(HISTORY);
+    if (past) Y.applyUpdate(this.history.doc, past);
+    this.history.doc.on("update", (update: Uint8Array, origin: unknown) => {
+      this.history.unstored = true;
+      this.broadcast(this.encodeUpdate(HISTORY, update), origin);
+    });
     if (record) {
       const d = decoding.createDecoder(record);
       Y.applyUpdate(this.index, decoding.readVarUint8Array(d));
@@ -124,12 +128,22 @@ export class VaultEngine {
     for (const note of this.live.values()) note.destroy();
     this.live.clear();
     this.index.destroy();
+    this.history.doc.destroy();
   }
 
-  // --- Notes -------------------------------------------------------------
-
-  private idAt(path: string) {
+  idAt(path: string) {
     for (const [id, p] of this.placed) if (p === path) return id;
+  }
+  pathOf(id: string) {
+    return this.placed.get(id);
+  }
+  log(kind: HistoryKind, path: string, more: { to?: string; folder?: boolean; note?: string } = {}) {
+    this.history.add({ kind, path, ...more, device: this.device.id, name: this.device.name });
+  }
+  /** The app moved a folder to the trash. Call before `refresh`. */
+  trashed(folder: string) {
+    this.log("deleted", folder, { folder: true });
+    this.removedFolder = folder;
   }
   loaded() {
     return [...this.live.values()];
@@ -137,7 +151,6 @@ export class VaultEngine {
   has(path: string) {
     return this.idAt(path) !== undefined;
   }
-  /** Load a note for a tab. Call `release` when the tab closes. */
   async open(path: string) {
     const id = this.idAt(path);
     if (!id) throw new Error(path + " is not in this vault.");
@@ -179,8 +192,7 @@ export class VaultEngine {
     if (raw !== null) {
       if (note.available) await this.mergeDisk(note, raw);
       else {
-        // First time Yjs sees this file. Store it before anyone else can see it:
-        // seeding the same text twice would double the note.
+        // Store it before anyone sees it: seeding the same text twice would double the note.
         note.raw = raw;
         note.saved = toLf(raw);
         note.seed(note.saved, DISK);
@@ -189,8 +201,14 @@ export class VaultEngine {
         this.broadcast(this.encodeUpdate(id, note.state));
       }
     }
-    note.doc.on("update", (update: Uint8Array, origin: unknown) => {
+    note.doc.on("update", (update: Uint8Array, origin: unknown, doc: Y.Doc, change: Y.Transaction) => {
       note.unstored = true;
+      if (!(origin instanceof Peer) && origin !== DISK && (change.changed as Map<unknown, unknown>).has(note.text)) {
+        if ((change.afterState.get(doc.clientID) ?? 0) > (change.beforeState.get(doc.clientID) ?? 0))
+          claim(doc, this.device.id);
+        const path = this.placed.get(id);
+        if (path && origin !== LOCAL) this.log("edited", path, { note: id });
+      }
       // Disk edits are sent after they are stored (see mergeDisk).
       if (origin !== DISK) this.broadcast(this.encodeUpdate(id, update), origin);
       if (origin instanceof Peer) {
@@ -220,7 +238,6 @@ export class VaultEngine {
     return note;
   }
 
-  /** Take in the file's current content, merging edits made outside Lanote. */
   private async mergeDisk(note: LiveNote, raw: string) {
     const disk = toLf(raw);
     note.raw = raw;
@@ -237,10 +254,13 @@ export class VaultEngine {
       const doc = docFrom(note.bases.at(-1) ?? note.state);
       const before = Y.encodeStateVector(doc);
       applyText(contentOf(doc), disk, DISK);
+      // Only if it added text: an outside deletion must not look like new writing
+      if (Y.decodeStateVector(Y.encodeStateVector(doc)).has(doc.clientID)) claim(doc, this.device.id);
       const update = Y.encodeStateAsUpdate(doc, before);
       note.bases = [Y.encodeStateAsUpdate(doc)];
       doc.destroy();
       Y.applyUpdate(note.doc, update, DISK);
+      this.log("edited", note.path, { note: note.id });
       // Store first: after a crash, the same edit must not be found and sent again.
       await this.store(note);
       this.broadcast(this.encodeUpdate(note.id, update));
@@ -250,6 +270,7 @@ export class VaultEngine {
   }
 
   async store(note: LiveNote) {
+    await this.storeHistory();
     const state = note.state;
     const e = encoding.createEncoder();
     encoding.writeVarUint8Array(e, state);
@@ -266,7 +287,6 @@ export class VaultEngine {
     }
   }
 
-  /** Write a note to its file. Typing can continue meanwhile. */
   async save(note: LiveNote) {
     for (let attempt = 0; ; attempt++) {
       const text = note.value;
@@ -277,8 +297,7 @@ export class VaultEngine {
       }
       const content = toDisk(text, usesCrlf(note.raw));
       const state = note.state;
-      // Record both possible disk versions first, so a crash at any point is
-      // never mistaken for an outside edit.
+      // Record both possible disk versions, so a crash is never mistaken for an outside edit.
       note.bases = [note.bases.at(-1) ?? state, state];
       await this.store(note);
       try {
@@ -297,7 +316,6 @@ export class VaultEngine {
       return;
     }
   }
-  /** Drop this device's unsaved edits in favour of the file. */
   async reload(note: LiveNote) {
     const raw = await this.host.file<string>({ kind: "read", path: note.path });
     note.raw = raw;
@@ -311,7 +329,18 @@ export class VaultEngine {
     await this.storeIndex();
   }
 
+  private async storeHistory() {
+    if (!this.history.unstored) return;
+    this.history.unstored = false;
+    try {
+      await this.host.storeState(HISTORY, Y.encodeStateAsUpdate(this.history.doc));
+    } catch (error) {
+      this.history.unstored = true;
+      throw error;
+    }
+  }
   private async storeIndex() {
+    await this.storeHistory();
     if (!this.indexUnstored) return;
     const e = encoding.createEncoder();
     encoding.writeVarUint8Array(e, Y.encodeStateAsUpdate(this.index));
@@ -334,10 +363,9 @@ export class VaultEngine {
     }
   }
 
-  // --- Local file changes -> index -----------------------------------------
-
-  /** The app renamed or moved a file or folder. */
   async moved(from: string, to: string) {
+    const note = this.idAt(from);
+    this.log(parent(from) === parent(to) ? "renamed" : "moved", from, { to, ...(note ? { note } : { folder: true }) });
     this.index.transact(() => {
       for (const [id, path] of [...this.placed]) {
         if (path !== from && !path.startsWith(from + "/")) continue;
@@ -349,7 +377,6 @@ export class VaultEngine {
     await this.storeIndex();
   }
 
-  /** Compare the vault's files with what we knew, then bring in other devices' changes. */
   async refresh(entries: Entry[]) {
     await this.scan(entries);
     await this.settle();
@@ -384,6 +411,7 @@ export class VaultEngine {
           this.place(id, path);
           this.notes.get(id)?.set("path", path);
           this.host.moved(old, path);
+          this.log(parent(old) === parent(path) ? "renamed" : "moved", old, { to: path, note: id });
           break;
         }
         // Written for another device just before a crash: the index already has it.
@@ -404,6 +432,7 @@ export class VaultEngine {
         id = crypto.randomUUID();
         this.place(id, path);
         added.push(id);
+        if (!this.importing) this.log("created", path, { note: id });
       }
     }
     if (added.length)
@@ -415,16 +444,19 @@ export class VaultEngine {
         }
       }, LOCAL);
 
-    for (const [id] of missing) {
+    this.importing = false;
+    const { removedFolder } = this;
+    this.removedFolder = undefined;
+    for (const [id, path] of missing) {
       const note = this.live.get(id);
       this.place(id, null);
       if (note?.dirty) continue; // unsaved edits win: settle() writes the file again
       this.notes.get(id)?.set("deleted", toBase64(await this.vectorOf(id)));
+      if (!removedFolder || !path.startsWith(removedFolder + "/")) this.log("deleted", path, { note: id });
       if (note) this.host.replaced(note, null);
     }
 
-    // Outside edits. Unloaded notes are compared when they are next loaded, but
-    // connected devices should hear about them now.
+    // Unloaded notes are compared when loaded, but connected devices should hear about edits now.
     for (const [id, path] of [...this.placed]) {
       const time = files.get(path)?.modified ?? 0;
       const changed = this.modified.get(id) !== time;
@@ -446,7 +478,6 @@ export class VaultEngine {
     }
     await this.storeIndex();
   }
-  /** The text last known to be in a note's file, without reading the file. */
   private async diskText(id: string) {
     const note = this.live.get(id);
     if (note) return note.saved;
@@ -469,8 +500,6 @@ export class VaultEngine {
     return Y.encodeStateVectorFromUpdate(decoding.readVarUint8Array(decoding.createDecoder(record)));
   }
 
-  // --- Index -> local files --------------------------------------------------
-
   private scheduleSettle() {
     if (this.closed) return;
     clearTimeout(this.settleTimer);
@@ -481,7 +510,6 @@ export class VaultEngine {
       });
     }, SETTLE_MS);
   }
-  /** Make the files match the index. Every device reaches the same result on its own. */
   private async settle() {
     let wrote = false;
     for (let round = 0; round < 5; round++) {
@@ -560,7 +588,6 @@ export class VaultEngine {
       const heir = unplaced().find(([, meta]) => meta.get("path") === path);
       const next = heir && (await this.load(heir[0]));
       if (next?.available && next.value === note.saved) {
-        // Both devices had this file. It stays; only its identity changes.
         this.place(id, null);
         this.place(next.id, path);
         next.raw = note.raw;
@@ -592,7 +619,6 @@ export class VaultEngine {
         const target = fold(this.notes.get(id)!.get("path")!);
         return !taken.has(target) || target === fold(path);
       });
-      // Notes swapping names: park one under a temporary name first.
       const parking = !free.length;
       for (const [id, path] of parking ? moves.slice(0, 1) : free) {
         const to = parking ? withSuffix(path, "moving " + id.slice(0, 4)) : this.notes.get(id)!.get("path")!;
@@ -659,8 +685,6 @@ export class VaultEngine {
     (this.sweepTimer as { unref?: () => void }).unref?.();
   }
 
-  // --- Other devices -----------------------------------------------------------
-
   private encode(type: number, write: (e: encoding.Encoder) => void) {
     const e = encoding.createEncoder();
     encoding.writeVarString(e, this.vault);
@@ -685,10 +709,6 @@ export class VaultEngine {
     for (const peer of this.peers.values()) if (peer !== origin) this.host.send(peer.id, message);
   }
 
-  /**
-   * A paired device that also has this vault is reachable. Tell it what we
-   * have. One side starts with `ask`, and the other answers with its own state.
-   */
   async connect(id: string, ask = true) {
     const peer = this.peers.get(id) ?? new Peer(id);
     const known: [string, Uint8Array][] = [];
@@ -700,8 +720,8 @@ export class VaultEngine {
         this.host.error((this.placed.get(note) ?? note) + " — " + String(error));
       }
     }
+    known.push([HISTORY, Y.encodeStateVector(this.history.doc)]);
     peer.sent = peer.received = false;
-    // From here on, live updates go to this device.
     this.peers.set(id, peer);
     this.host.send(
       id,
@@ -764,6 +784,10 @@ export class VaultEngine {
     } else if (type === Message.update) {
       const origin = peer ?? new Peer(from);
       if (id === INDEX) Y.applyUpdate(this.index, update, origin);
+      else if (id === HISTORY) {
+        Y.applyUpdate(this.history.doc, update, origin);
+        this.scheduleSettle();
+      }
       else if (ID.test(id)) {
         const note = this.live.get(id);
         if (note) Y.applyUpdate(note.doc, update, origin);
@@ -778,6 +802,8 @@ export class VaultEngine {
     const peer = this.peers.get(to);
     if (!peer) return;
     this.host.send(to, this.encodeUpdate(INDEX, Y.encodeStateAsUpdate(this.index, indexVector)));
+    if (vectors.has(HISTORY))
+      this.host.send(to, this.encodeUpdate(HISTORY, Y.encodeStateAsUpdate(this.history.doc, vectors.get(HISTORY))));
     const ids = [...this.notes.keys()];
     let done = 0;
     for (const id of ids) {

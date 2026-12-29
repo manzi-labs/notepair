@@ -2,10 +2,6 @@ import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
 import { contentOf } from "./text.ts";
 
-/**
- * A note in memory: its Yjs document plus what we know about its file.
- * Tabs, the editor and the network all share one LiveNote per note.
- */
 export class LiveNote {
   readonly id: string;
   path: string;
@@ -14,12 +10,8 @@ export class LiveNote {
   /** The file's exact content when last read or written, and the same with \n line endings. */
   raw = "";
   saved = "";
-  /**
-   * Yjs states whose text may be what's on disk. Outside edits are diffed
-   * against the last one. There are two while a write is in flight.
-   */
+  /** States whose text may be on disk, two while writing. Outside edits are diffed against the last. */
   bases: Uint8Array[] = [];
-  /** Open tabs. A pinned note is never unloaded. */
   pins = 0;
   used = Date.now();
   /** The Yjs state has changes that aren't in the app data folder yet. */
@@ -48,7 +40,6 @@ export class LiveNote {
   get vector() {
     return Y.encodeStateVector(this.doc);
   }
-  /** Cursors of everyone editing this note. Created on first use, because it runs a timer. */
   get awareness() {
     if (!this.ownAwareness) {
       this.ownAwareness = new Awareness(this.doc);
@@ -59,15 +50,16 @@ export class LiveNote {
   get hasAwareness() {
     return !!this.ownAwareness;
   }
-  /** Undoes this device's typing only, and survives switching tabs. */
   get undo() {
     return (this.ownUndo ??= new Y.UndoManager(this.text, { trackedOrigins: new Set() }));
   }
   seed(text: string, origin: unknown) {
-    this.doc.transact(() => {
-      this.doc.getMap("meta").set("ready", true);
-      if (text) this.text.insert(0, text);
-    }, origin);
+    // In a session of its own, so the text isn't taken for something written here (see authors.ts)
+    const doc = new Y.Doc();
+    doc.getMap("meta").set("ready", true);
+    if (text) contentOf(doc).insert(0, text);
+    Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(doc), origin);
+    doc.destroy();
   }
   destroy() {
     this.ownUndo?.destroy();

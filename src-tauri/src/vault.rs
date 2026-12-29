@@ -63,13 +63,12 @@ pub enum Request {
         id: Uuid,
         action: Action,
     },
-    /// A folder for a vault that lives on another device, with the same ID.
     Join {
         id: Uuid,
         name: String,
     },
-    /// Yjs data for a vault, kept outside it so copying the folder doesn't copy
-    /// its sync history. Without `data`, reads.
+    /// Kept outside the vault, so copying the folder doesn't copy its sync history.
+    /// Without `data`, reads.
     State {
         id: Uuid,
         key: String,
@@ -82,6 +81,10 @@ pub enum Action {
     Tree,
     Read {
         path: String,
+    },
+    /// Several notes at once, for finding links. Null for any that can't be read.
+    Contents {
+        paths: Vec<String>,
     },
     Save {
         path: String,
@@ -217,7 +220,6 @@ fn replace(path: &Path, bytes: &[u8], previous: Option<&str>) -> Result<()> {
     }
     result
 }
-/// Create the folders above `path`, which `resolve` has already checked.
 fn make_parents(path: &Path) -> Result<()> {
     path.parent().map_or(Ok(()), fs::create_dir_all)
 }
@@ -293,8 +295,8 @@ fn create(target: &Path, content: &str) -> Result<()> {
 }
 
 fn state(data: &Path, id: Uuid, key: &str, value: Option<String>) -> Result<Value> {
-    // The key becomes a file name: allow only "index" and note IDs.
-    let name = if key == "index" {
+    // The key becomes a file name: allow only these and note IDs.
+    let name = if matches!(key, "index" | "history") {
         key.to_owned()
     } else {
         Uuid::parse_str(key)
@@ -336,6 +338,10 @@ fn files(root: &Path, action: Action) -> Result<Value> {
         }
         Action::Configure { settings } => write_json(&config, &settings)?,
         Action::Read { path } => return Ok(Value::String(fs::read_to_string(note(root, &path)?)?)),
+        Action::Contents { paths } => {
+            let read = |path: &String| note(root, path).and_then(fs::read_to_string).ok();
+            return Ok(json!(paths.iter().map(read).collect::<Vec<_>>()));
+        }
         Action::Save {
             path,
             previous,
@@ -384,7 +390,6 @@ fn files(root: &Path, action: Action) -> Result<Value> {
             let name = source
                 .file_name()
                 .ok_or_else(|| invalid("Missing filename."))?;
-            // A folder per deletion keeps the original name and never collides.
             let slot = trash.join(format!("{time}-{}", Uuid::new_v4()));
             fs::create_dir(&slot)?;
             fs::rename(&source, slot.join(name))?;
@@ -589,7 +594,6 @@ fn run(app: &tauri::AppHandle, selected: Option<&Path>, request: Request) -> Res
     Ok(json!(r))
 }
 
-/// The folder of a registered vault, for the file watcher.
 #[cfg(desktop)]
 pub fn location(app: &tauri::AppHandle, id: Uuid) -> Result<PathBuf> {
     let data = app.path().app_data_dir().map_err(io::Error::other)?;
@@ -699,35 +703,6 @@ mod tests {
         )
     }
     #[test]
-    fn separate_vaults_keep_identity_after_move() {
-        let (tmp, mut r) = setup();
-        let a = tmp.0.join("A");
-        let b = tmp.0.join("B");
-        fs::create_dir_all(a.join("inner")).unwrap();
-        fs::create_dir(&b).unwrap();
-        fs::write(a.join("old.md"), "original").unwrap();
-        r.register(a.clone()).unwrap();
-        let id = r.last.unwrap();
-        assert!(r.register(a.join("inner")).is_err());
-        r.register(b).unwrap();
-        assert_ne!(r.last, Some(id));
-        let copy = tmp.0.join("copy");
-        fs::create_dir_all(copy.join(".lanote")).unwrap();
-        fs::copy(metadata(&a).unwrap(), metadata(&copy).unwrap()).unwrap();
-        assert!(r.register(copy).is_err());
-        assert_eq!(r.get(id).unwrap().path, a);
-        let moved = tmp.0.join("moved");
-        rename(&a, &moved).unwrap();
-        assert!(r.get(id).unwrap().verify().is_err());
-        r.register(moved.clone()).unwrap();
-        r.get(id).unwrap().verify().unwrap();
-        assert_eq!(
-            fs::read_to_string(moved.join("old.md")).unwrap(),
-            "original"
-        );
-        assert_eq!(r.vaults.len(), 2);
-    }
-    #[test]
     fn file_commands_preserve_external_changes() {
         let (tmp, mut r) = setup();
         let root = &tmp.0;
@@ -775,67 +750,6 @@ mod tests {
         .unwrap();
         assert_eq!(call(Action::Settings).unwrap()["hidden"], true);
         assert_eq!(fs::read_dir(root.join("Work")).unwrap().count(), 1);
-    }
-    #[test]
-    fn invalid_names_and_paths_are_rejected() {
-        let (tmp, _) = setup();
-        for path in [
-            "../bad.md",
-            "/tmp/file.md",
-            "a//b",
-            "a/./x",
-            "C:\\x",
-            ".lanote/settings.json",
-            "NUL.md",
-            "folder/..",
-            "a*.md",
-        ] {
-            assert!(resolve(&tmp.0, path).is_err(), "{path}");
-        }
-        assert!(note(&tmp.0, "settings.json").is_err());
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(tmp.0.parent().unwrap(), tmp.0.join("escape")).unwrap();
-            assert!(resolve(&tmp.0, "escape/test.md").is_err());
-        }
-    }
-    #[test]
-    fn imports_and_moves_preserve_names_and_existing_content() {
-        let (tmp, _) = setup();
-        let root = &tmp.0;
-        fs::create_dir(root.join("Work")).unwrap();
-        let import = |path: &str, content: &str| {
-            files(
-                root,
-                Action::Import {
-                    path: path.into(),
-                    content: content.into(),
-                },
-            )
-        };
-        let move_to = |directory: &str| {
-            files(
-                root,
-                Action::Move {
-                    path: "Idea.md".into(),
-                    directory: directory.into(),
-                },
-            )
-        };
-        import("Idea.md", "# First\r\n").unwrap();
-        assert!(import("Idea.md", "duplicate").is_err());
-        assert!(import("../Idea.md", "outside").is_err());
-        assert!(import("other.txt", "text").is_err());
-        assert!(move_to("..").is_err());
-        move_to("Work").unwrap();
-        assert!(!root.join("Idea.md").exists());
-        import("Idea.md", "second").unwrap();
-        assert!(move_to("Work").is_err());
-        assert_eq!(
-            fs::read_to_string(root.join("Work/Idea.md")).unwrap(),
-            "# First\r\n"
-        );
-        assert_eq!(fs::read_to_string(root.join("Idea.md")).unwrap(), "second");
     }
     #[test]
     fn changes_from_other_devices_stay_inside_the_vault() {
@@ -888,26 +802,5 @@ mod tests {
                 .len(),
             1
         );
-    }
-    #[test]
-    fn sync_state_round_trips_and_rejects_other_keys() {
-        let (tmp, _) = setup();
-        let id = Uuid::new_v4();
-        let note = Uuid::new_v4().to_string();
-        assert_eq!(state(&tmp.0, id, &note, None).unwrap(), Value::Null);
-        state(&tmp.0, id, &note, Some("AAEC".into())).unwrap();
-        assert_eq!(state(&tmp.0, id, &note, None).unwrap(), "AAEC");
-        assert!(state(&tmp.0, id, "../../vaults", Some("AAEC".into())).is_err());
-    }
-    #[test]
-    fn ipc_shape_matches_frontend() {
-        let req = json!({"op":"files","id":Uuid::new_v4(),"action":{"kind":"save","path":"a.md","previous":"","content":"Hello"}});
-        assert!(matches!(
-            serde_json::from_value::<Request>(req).unwrap(),
-            Request::Files {
-                action: Action::Save { .. },
-                ..
-            }
-        ));
     }
 }

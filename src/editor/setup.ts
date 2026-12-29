@@ -15,30 +15,34 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { defaultKeymap } from "@codemirror/commands";
-import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { autocompletion, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { lanoteHighlighter } from "./highlight";
 
-/**
- * Our own version of `basicSetup` from the `codemirror` package. Same pieces,
- * minus the ones settings switch on and off (see editorSettings.ts):
- * the gutter (line numbers + fold arrows), active-line highlight, line
- * wrapping and bracket auto-closing. Undo isn't here either: it belongs to the
- * note's Yjs document (see collab.ts), so it never undoes another device's typing.
- */
+/** `basicSetup` without what settings control. Undo belongs to the Yjs document: see collab.ts. */
 export const lanoteSetup: Extension = [
   highlightSpecialChars(),
   drawSelection(),
   dropCursor(),
   EditorState.allowMultipleSelections.of(true),
   indentOnInput(),
-  // Classes only; colours come from the palette (see highlight.ts)
   syntaxHighlighting(lanoteHighlighter),
   bracketMatching(),
   autocompletion(),
   rectangularSelection(),
   crosshairCursor(),
   highlightSelectionMatches(),
+  search({ top: true }),
+  EditorState.phrases.of({
+    next: "Next",
+    previous: "Previous",
+    all: "All",
+    "match case": "Match case",
+    regexp: "Regex",
+    "by word": "Whole word",
+    replace: "Replace",
+    "replace all": "Replace all",
+  }),
   keymap.of([
     ...closeBracketsKeymap,
     ...defaultKeymap,

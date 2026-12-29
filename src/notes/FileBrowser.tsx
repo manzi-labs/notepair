@@ -3,6 +3,7 @@ import { ContextMenu as Menu } from "@base-ui/react/context-menu";
 import {
   CaretDownIcon,
   CaretRightIcon,
+  BookmarkSimpleIcon,
   FileTextIcon,
   FolderIcon,
   FilePlusIcon,
@@ -82,7 +83,17 @@ function InlineName() {
   );
 }
 
-function FileMenu({ entry, children, mobile }: { entry?: Entry; children?: ReactNode; mobile: boolean }) {
+function FileMenu({
+  entry,
+  children,
+  mobile,
+  bookmarks,
+}: {
+  entry?: Entry;
+  children?: ReactNode;
+  mobile: boolean;
+  bookmarks: string[];
+}) {
   const path = entry?.path ?? "";
   const items: [string, () => void][] = [];
   if (!entry || entry.folder)
@@ -97,6 +108,8 @@ function FileMenu({ entry, children, mobile }: { entry?: Entry; children?: React
       ["Copy relative path", () => actions.copyPath(path, true)],
       ["Copy absolute path", () => actions.copyPath(path)],
     );
+  if (entry && !entry.folder)
+    items.push([bookmarks.includes(path) ? "Remove bookmark" : "Bookmark", () => actions.toggleBookmark(path)]);
   if (entry) items.push(["Move to trash", () => actions.remove(path)]);
   if (!mobile) items.push(["Reveal in file manager", () => actions.reveal(path)]);
   if (!entry || entry.folder) items.push(["Refresh", actions.refresh]);
@@ -215,7 +228,8 @@ const BrowserTree = memo(function BrowserTree({
     group.push(e);
     groups.set(dir, group);
   }
-  const menu = { mobile: registry.mobile };
+  const menu = { mobile: registry.mobile, bookmarks: s.bookmarks };
+  const bookmarks = entries.filter((e) => !e.folder && s.bookmarks.includes(e.path)).sort(compareEntries(s));
   function tree(dir: string): ReactNode {
     return (
       <div className={dir ? "ml-3 border-l pl-1" : ""}>
@@ -352,6 +366,24 @@ const BrowserTree = memo(function BrowserTree({
                 actions.importNotes(directory, Array.from(event.dataTransfer.files));
             }}
           >
+            {bookmarks.length > 0 && (
+              <section aria-label="Bookmarks" className="mb-2 border-b pb-2">
+                <h3 className="px-1 pb-1 text-xs text-muted-foreground">Bookmarks</h3>
+                {bookmarks.map((e) => (
+                  <FileMenu key={e.path} entry={e} {...menu}>
+                    <button
+                      className="flex w-full items-center gap-1.5 px-1 py-1 text-left hover:bg-muted aria-current:bg-accent"
+                      title={e.path}
+                      aria-current={pathSelected === e.path}
+                      onClick={() => actions.open(e.path)}
+                    >
+                      <BookmarkSimpleIcon className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{s.extensions ? basename(e.path) : stem(e.path)}</span>
+                    </button>
+                  </FileMenu>
+                ))}
+              </section>
+            )}
             {tree("")}
             <FileMenu {...menu}>
               {!entries.length && !draft && (

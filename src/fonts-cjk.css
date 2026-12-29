@@ -1,0 +1,7 @@
+/* Apart from fonts.css: these come in hundreds of files, and listing them all
+   would slow down starting the app. See loadFont in settings/fonts.ts. */
+@import "@fontsource-variable/noto-sans-sc";
+@import "@fontsource-variable/noto-sans-tc";
+@import "@fontsource-variable/noto-sans-jp";
+@import "@fontsource-variable/noto-sans-kr";
+@import "@fontsource-variable/m-plus-1-code";

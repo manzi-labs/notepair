@@ -36,7 +36,6 @@ function Results({ query, onPick }: { query: string; onPick: (path: string) => v
   );
 }
 
-/** Mobile: finds notes by name or folder. An empty search lists the latest ones. */
 export function SearchSheet() {
   const { actions } = useNotes();
   const [open, setOpen] = useState(false);

@@ -5,6 +5,28 @@ mod vault;
 #[cfg(desktop)]
 mod watch;
 
+/// WebKitGTK only checks spelling when asked to, in the languages it's given.
+#[cfg(target_os = "linux")]
+fn check_spelling(app: &tauri::App) -> tauri::Result<()> {
+    use webkit2gtk::{WebContextExt, WebViewExt};
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    window.with_webview(|webview| {
+        let Some(context) = webview.inner().context() else {
+            return;
+        };
+        let names = gtk::glib::language_names();
+        let languages: Vec<&str> = names
+            .iter()
+            .map(|name| name.as_str())
+            .filter(|name| *name != "C" && !name.contains(['.', '@']))
+            .collect();
+        context.set_spell_checking_languages(&languages);
+        context.set_spell_checking_enabled(true);
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // In mobile dev builds Tauri loads the page through reqwest, and iroh's
@@ -21,6 +43,8 @@ pub fn run() {
     builder
         .setup(|app| {
             app.manage(sync::open(app.handle()).map_err(|e| e.to_string())?);
+            #[cfg(target_os = "linux")]
+            check_spelling(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

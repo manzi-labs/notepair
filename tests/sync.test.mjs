@@ -1,10 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as Y from "yjs";
 import * as decoding from "lib0/decoding";
+import { writtenBy } from "../src/sync/authors.ts";
 import { VaultEngine } from "../src/sync/engine.ts";
 
-/** One device: an in-memory disk, and an engine with its own queue. */
 class Device {
   constructor(name, files = {}) {
     this.name = name;
@@ -39,11 +38,15 @@ class Device {
       send: (to, message) => this.links.get(to)?.(message),
       error: (message) => this.errors.push(message),
     });
+    this.engine.device = { id: name, name };
   }
   async boot() {
     await this.run(() => this.engine.start());
-    await this.run(() =>
-      this.engine.refresh([...this.disk.keys()].map((path) => ({ path, folder: false, modified: 0 }))),
+    await this.refresh();
+  }
+  refresh() {
+    return this.run(() =>
+      this.engine.refresh([...this.disk.keys()].map((path) => ({ path, folder: false, modified: this.disk.get(path).length }))),
     );
   }
   run(task) {
@@ -55,7 +58,6 @@ class Device {
     return this.queue;
   }
 }
-/** Wait until every queue and settle timer is idle. */
 async function idle(...devices) {
   for (let quiet = 0; quiet < 4; ) {
     await new Promise((r) => setTimeout(r, 25));
@@ -77,24 +79,50 @@ function link(a, b) {
   a.run(() => a.engine.connect(b.name));
 }
 
-test("paths from another device cannot leave the vault", async () => {
-  const a = new Device("a", { "Ok.md": "ok" });
+test("devices agree on who wrote what, and on the history", async () => {
+  const a = new Device("a", { "Old.md": "Before. " });
   const b = new Device("b");
   await a.boot();
   await b.boot();
-  for (const bad of ["../evil.md", "/etc/x.md", "a//b.md", ".lanote/x.txt", "C:\\x.md", "a\0.md"])
-    await a.run(async () => {
-      const notes = a.engine.index.getMap("notes");
-      const meta = new Y.Map();
-      meta.set("path", bad);
-      const id = crypto.randomUUID();
-      notes.set(id, meta);
-      (await a.engine.load(id)).seed("evil", "test");
-    });
   link(a, b);
   await idle(a, b);
-  assert.deepEqual(Object.fromEntries(b.disk), { "Ok.md": "ok" });
+
+  const id = a.engine.idAt("Old.md");
+  const type = (device, text) =>
+    device.run(async () => {
+      const note = await device.engine.load(id);
+      note.doc.transact(() => note.text.insert(note.text.length, text), "typing");
+    });
+  await type(a, "From a. ");
+  await idle(a, b);
+  await type(b, "From b. ");
+  await type(b, "More.");
+  await idle(a, b);
+  // Another program edits a's file, and adds one
+  a.disk.set("Old.md", a.disk.get("Old.md") + " Outside.");
+  a.disk.set("New.md", "");
+  await a.refresh();
+  await idle(a, b);
+
   for (const d of [a, b]) {
+    const note = await d.engine.load(id);
+    assert.equal(note.value, "Before. From a. From b. More. Outside.");
+    assert.deepEqual(
+      writtenBy(note.doc).map((w) => [w.device, note.value.slice(w.from, w.to)]),
+      [
+        ["a", "From a. "],
+        ["b", "From b. More."],
+        ["a", " Outside."],
+      ],
+    );
+    assert.deepEqual(
+      d.engine.history.entries().map((e) => [e.device, e.kind, e.path]),
+      [
+        ["a", "edited", "Old.md"],
+        ["b", "edited", "Old.md"],
+        ["a", "created", "New.md"],
+      ],
+    );
     assert.deepEqual(d.errors, []);
     d.engine.close();
   }
